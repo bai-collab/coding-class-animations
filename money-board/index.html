@@ -1,0 +1,1228 @@
+<!doctype html>
+<html lang="zh-Hant">
+<script>if(/[?&]embed=1\b/.test(location.search))document.documentElement.classList.add('embed')</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大富翁：最後有多少錢？</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+/* repo 轉教學動畫網頁｜通用骨架（黑板舞台）。新動畫只改「設定區」與「場景區」。 */
+:root{
+  --board:#23392f; --board-deep:#1a2b23; --frame:#6e4c31;
+  --chalk:#efe9d8; --chalk-dim:#a9b3a6;
+  --yellow:#f2c14e; --orange:#e8875b; --blue:#7fb6d9; --green:#8fd18a; --red:#e66a5c;
+  --font-chalk:"LXGW WenKai TC","Kaiti TC","DFKai-SB","BiauKai",serif;
+  --font-body:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;
+  color-scheme:dark;
+}
+html,body{background:var(--board-deep);color:var(--chalk)}
+body{margin:0;font-family:var(--font-body)}
+/* ===== 播放器版面公版（研習平台頁同一套規則）=====
+   1) 播放區 .player（標題列＋舞台＋字幕＋控制列）剛好佔一個視窗高；章節、延伸閱讀、出處在下方，往下捲才看到。
+   2) 舞台吃「扣掉標題列、字幕、控制列後的剩餘空間」：.stage-area 是容器查詢容器，.board 用 cqw／cqh 算出 16:9 最大尺寸並置中；
+      木框寬度只用 --bw 變數計入（SVG 本身維持 16:9），不得再用固定像素去扣高度。
+   3) 進度條列可收合（#toggleSeek），預設收起；收起時舞台自動變大。字幕至少預留兩行，段落切換時舞台不跳動。    4) 標註工具（手寫筆跡＋文字，.annoLayer 掛在 .board 內）：「標註工具 ▸／▾」（#toggleInk）收合一列工具列，預設收起；標註以段落為單位、只存在記憶體；?embed=1 不啟用。 */
+.wrap{max-width:1600px;margin:0 auto;padding-inline:16px;padding-bottom:28px;display:flex;flex-direction:column;gap:14px}
+.player{box-sizing:border-box;height:100vh;height:100dvh;padding-block:12px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.player>header,.player>.controls{flex:none}
+.theater{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:10px;align-items:center}
+.theater .caption{align-self:stretch;flex:none}
+.stage-area{flex:1 1 0;min-height:0;align-self:stretch;display:flex;align-items:center;justify-content:center;container-type:size}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 16px}
+h1{font-family:var(--font-chalk);font-weight:700;font-size:clamp(1.3rem,2.6vw,1.9rem);margin:0}
+.sub{color:var(--chalk-dim);font-size:.95rem;margin:0}
+.board{--bw:14px;box-sizing:border-box;border:var(--bw) solid var(--frame);border-radius:6px;background:var(--board);box-shadow:inset 0 0 60px rgba(0,0,0,.45);flex:none;max-width:100%;
+  width:100%;width:min(100cqw, calc((100cqh - 2 * var(--bw)) * 16 / 9 + 2 * var(--bw)))}
+/* 全螢幕：theater 本身就是全螢幕元素，沿用同一套規則（舞台吃剩餘空間、字幕預留兩行；字幕字級與行高用 vh／vw） */
+.theater:fullscreen{background:var(--board-deep);gap:1.5vh;padding:2vh 2vw;box-sizing:border-box}
+.theater:fullscreen .caption{text-align:center;font-size:min(2.4vw,3.2vh);line-height:1.4;min-height:2.8em;max-width:100%}
+@media (max-width:640px){.board{--bw:8px}}
+/* 內嵌（?embed=1）：只留舞台與字幕，尺寸全用 vh，播放由外層 postMessage 控制（版面公版不套用） */
+html.embed body{padding:0;overflow:hidden}
+html.embed header,html.embed .controls,html.embed .chapters,html.embed .works,html.embed .note{display:none}
+html.embed .wrap{max-width:none;gap:0;padding:0}
+html.embed .player,html.embed .stage-area{display:contents}
+html.embed .stage-area{container-type:normal}
+html.embed .theater{flex:none;gap:1vh}
+html.embed .board{width:min(100%, calc(89vh * 16 / 9));border-width:1.4vh}
+html.embed .caption{font-size:2.6vh;line-height:1.4;min-height:3.8vh;text-align:center;padding:0 1vh;margin:0}
+.board svg{display:block;width:100%;height:auto;aspect-ratio:16/9}
+.caption{font-family:var(--font-chalk);text-align:center;font-size:clamp(1.05rem,2.2vw,1.45rem);line-height:1.5;min-height:3em;margin:0}
+.caption b{color:var(--yellow);font-weight:700}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+#fs{margin-left:auto}
+button{font:inherit;font-size:.95rem;color:var(--chalk);background:transparent;border:1.5px solid var(--chalk-dim);border-radius:999px;padding:.4em 1em;cursor:pointer}
+button:hover{border-color:var(--yellow);color:var(--yellow)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+#play{min-width:5.5em;border-color:var(--yellow);color:var(--yellow)}
+#toggleSeek[aria-expanded="true"]{border-color:var(--yellow);color:var(--yellow)}
+/* 進度條列：獨佔 .controls 的第二列；黃色 6px 粗軌道畫在 #seekMarks（細線＝段落分界），上面疊透明的 range 與 16px 圓拇指 */
+.seekrow{display:flex;flex:1 0 100%;align-items:center;gap:12px}
+.seekrow[hidden]{display:none}
+#seekWrap{position:relative;flex:1 1 200px;min-width:120px;height:20px}
+#scrub{position:relative;z-index:1;-webkit-appearance:none;appearance:none;display:block;width:100%;height:20px;padding:0;margin:0;border:0;border-radius:0;background:transparent;cursor:pointer}
+#scrub::-webkit-slider-runnable-track{height:6px;background:transparent}
+#scrub::-moz-range-track{height:6px;border:0;background:transparent}
+#scrub::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;margin-top:-5px;border:2px solid var(--board-deep);border-radius:50%;background:var(--yellow)}
+#scrub::-moz-range-thumb{box-sizing:border-box;width:16px;height:16px;border:2px solid var(--board-deep);border-radius:50%;background:var(--yellow)}
+#seekMarks{position:absolute;left:8px;right:8px;top:7px;height:6px;border-radius:3px;overflow:hidden;background:var(--yellow);pointer-events:none}
+#seekMarks i{position:absolute;top:0;bottom:0;width:1px;background:var(--board-deep)}
+#time{flex:none;width:8.5em;text-align:right;font-variant-numeric:tabular-nums;color:var(--chalk-dim);font-size:.85rem}
+/* 標註工具（手寫筆跡＋文字）：標註層蓋在舞台上，平常 pointer-events:none，只有畫筆／文字啟用時才攔截；?embed=1 不建立 */
+.board{position:relative}
+.annoLayer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2;--u:1px}
+.annoLayer canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;background:none;border-radius:0;aspect-ratio:auto;box-shadow:none}
+.annoLayer canvas.on{pointer-events:auto;touch-action:none;cursor:crosshair}
+.annoLayer canvas.on.text-mode{cursor:text}
+.annoLabels{position:absolute;inset:0;pointer-events:none}
+.annoLabel{position:absolute;transform:translateY(-50%);font-family:var(--font-chalk,serif);font-size:calc(34 * var(--u));font-weight:700;line-height:1.25;padding:calc(4 * var(--u)) calc(14 * var(--u));background:rgba(26,43,35,.82);border:calc(2 * var(--u)) solid;border-radius:calc(10 * var(--u));white-space:pre-wrap;max-width:56%;word-break:break-word}
+.annoInput{position:absolute;transform:translateY(-50%);box-sizing:border-box;width:max(180px,32%);max-width:92%;font-family:var(--font-chalk,serif);font-size:max(16px,calc(30 * var(--u)));font-weight:700;pointer-events:auto;background:rgba(26,43,35,.95);border:2px dashed var(--yellow,#f2c14e);color:var(--chalk,#efe9d8)}
+.annoInput[hidden]{display:none}
+#toggleInk[aria-expanded="true"]{border-color:var(--yellow,#f2c14e);color:var(--yellow,#f2c14e)}
+/* 工具列：獨佔 .controls 的一整列 */
+.annoRow{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.annoRow[hidden]{display:none}
+.annoSwatches{display:inline-flex;align-items:center;gap:8px}
+.annoSwatch{width:26px;height:26px;border-radius:50%;padding:0;border:2px solid transparent}
+.annoSwatch[aria-pressed="true"]{border-color:#fff;outline:2px solid var(--board-deep,var(--bg,#1a2b23))}
+.annoRow button[aria-pressed="true"]:not(.annoSwatch){border-color:var(--yellow,#f2c14e);color:var(--board-deep,#1a2b23);background:var(--yellow,#f2c14e)}
+.chapters{display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:0;list-style:none}
+.chapters button{font-size:.85rem;padding:.25em .8em;border-color:rgba(239,233,216,.25);color:var(--chalk-dim)}
+.chapters button[aria-current="true"]{border-color:var(--yellow);color:var(--yellow)}
+.note{color:var(--chalk-dim);font-size:.85rem;margin:0}
+.works h2{font-family:var(--font-chalk);font-size:1.15rem;margin:0 0 6px;color:var(--yellow)}
+.works ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 16px}
+.works a{color:var(--chalk);text-underline-offset:3px}
+.works span{display:block;color:var(--chalk-dim);font-size:.85rem}
+/* 顏色由 txt() 的 fill 屬性決定；CSS 類別若寫 fill 會蓋掉它，所以預設色只給沒寫 fill 的文字（0.4.5） */
+.t-chalk{font-family:var(--font-chalk)}
+.t-body{font-family:var(--font-body)}
+.t-chalk:not([fill]),.t-body:not([fill]){fill:var(--chalk)}
+</style>
+
+<div class="wrap">
+  <section class="player" aria-label="動畫播放器">
+    <header>
+      <h1 id="title"></h1>
+      <p class="sub" id="subtitle"></p>
+    </header>
+    <div class="theater" id="theater">
+      <div class="stage-area"><div class="board"><svg id="stage" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" role="img"></svg></div></div>
+      <p class="caption" id="caption" aria-live="polite"></p>
+    </div>
+    <div class="controls">
+      <button id="prev" type="button">上一段</button>
+      <button id="play" type="button">播放</button>
+      <button id="next" type="button">下一段</button>
+      <button id="toggleSeek" type="button" aria-expanded="false" aria-controls="seekrow">進度條 ▸</button>
+      <button id="fs" type="button">全螢幕</button>
+      <div class="seekrow" id="seekrow" hidden>
+        <div id="seekWrap">
+          <input id="scrub" type="range" min="0" max="1" step="0.05" value="0" aria-label="時間軸">
+          <div id="seekMarks" aria-hidden="true"></div>
+        </div>
+        <span id="time"></span>
+      </div>
+    </div>
+  </section>
+  <ul class="chapters" id="chapters"></ul>
+  <section class="works" aria-labelledby="works-h"><h2 id="works-h">延伸閱讀</h2><ul id="works"></ul></section>
+  <p class="note" id="note"></p>
+</div>
+
+<script>
+'use strict';
+// ===================== 設定區（段落與字幕由 timing.json 注入）=====================
+// ===== 教學動畫共用圖形（不得與範本播放器或工具重名）=====
+const C = { yellow: 'var(--yellow)', blue: 'var(--blue)', green: 'var(--green)', red: 'var(--red)', orange: 'var(--orange)', purple: '#b9a3e3', chalk: 'var(--chalk)', dim: 'var(--chalk-dim)', deep: 'var(--board-deep)' };
+function arrow(x1, y1, x2, y2, color = C.dim, op = 1, both = false, k = 1, dash = '') {
+  const ex = lerp(x1, x2, k), ey = lerp(y1, y2, k);
+  const ang = Math.atan2(y2 - y1, x2 - x1), h = 16;
+  const head = (x, y, a) => `<polygon points="${x},${y} ${x - h * Math.cos(a - 0.45)},${y - h * Math.sin(a - 0.45)} ${x - h * Math.cos(a + 0.45)},${y - h * Math.sin(a + 0.45)}" fill="${color}"/>`;
+  let g = `<g opacity="${op}"><line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${color}" stroke-width="4" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+  if (k >= 0.99) { g += head(x2, y2, ang); if (both) g += head(x1, y1, ang + Math.PI); }
+  return g + '</g>';
+}
+// 曲線箭頭：二次貝茲，k 為繪製進度（以 dasharray 截斷）
+function curve(x1, y1, cx, cy, x2, y2, color = C.dim, op = 1, k = 1, label = '', lx = 0, ly = 0) {
+  const len = 1400;
+  let g = `<g opacity="${op}"><path d="M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="4" stroke-dasharray="10 9" pathLength="${len}" style="stroke-dashoffset:0"/>`;
+  if (k < 0.99) g = `<g opacity="${op}"><path d="M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="4" pathLength="${len}" stroke-dasharray="${(len * k).toFixed(1)} ${len}"/>`;
+  else {
+    const a = Math.atan2(y2 - cy, x2 - cx), h = 16;
+    g += `<polygon points="${x2},${y2} ${x2 - h * Math.cos(a - 0.45)},${y2 - h * Math.sin(a - 0.45)} ${x2 - h * Math.cos(a + 0.45)},${y2 - h * Math.sin(a + 0.45)}" fill="${color}"/>`;
+  }
+  if (label) g += txt(lx, ly, label, { c: 't-body', s: 24, f: color, o: k >= 0.99 ? 1 : 0 });
+  return g + '</g>';
+}
+function hframe(x, y, w, h, op, label = '', color = C.yellow, glow = 0, size = 32) {
+  return `<g opacity="${op}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="26" fill="rgba(242,193,78,${0.04 + 0.08 * glow})" stroke="${color}" stroke-width="${4 + 2 * glow}" stroke-dasharray="16 12"/>` +
+    (label ? txt(x + 26, y + 44, label, { s: size, w: 1, f: color }) : '') + '</g>';
+}
+function card(x, y, W, h, op, lines, color = C.chalk) {
+  // lines: [[文字, 字級, 顏色, 粗體, 字型類別, 置中]]，依序往下排
+  let g = `<g opacity="${op}">${box(x, y, W, h, color, 1, C.deep)}`;
+  let yy = y + 14;
+  for (const [s, size = 28, f = C.chalk, bold = false, c = 't-chalk', cx = false] of lines) {
+    yy += size * 1.25;
+    g += txt(cx ? x + W / 2 : x + 24, yy, s, { s: size, f, w: bold, c, a: cx ? 'middle' : 'start' });
+    yy += size * 0.3;
+  }
+  return g + '</g>';
+}
+function ccard(x, y, w, h, op, title, sub, color = C.chalk, tsize = 32, ssize = 24) {
+  return `<g opacity="${op}">${box(x, y, w, h, color, 1, C.deep)}` +
+    txt(x + w / 2, y + h / 2 + (sub ? -6 : tsize * 0.35), title, { a: 'middle', s: tsize, w: 1, f: color }) +
+    (sub ? txt(x + w / 2, y + h / 2 + ssize + 8, sub, { a: 'middle', c: 't-body', s: ssize, f: C.dim }) : '') + '</g>';
+}
+function chip(x, y, w, label, op, color = C.chalk, size = 26, h = 58) {
+  return `<g opacity="${op}">${box(x, y, w, h, color, 1, C.deep)}${txt(x + w / 2, y + h / 2 + size * 0.36, label, { a: 'middle', s: size, f: color })}</g>`;
+}
+function tick(x, y, s, op, color = C.green) {
+  return `<path d="M${x - s} ${y} L${x - s / 3} ${y + s * 0.7} L${x + s} ${y - s * 0.8}" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`;
+}
+function cross(x, y, s, op, color = C.red) {
+  return `<g opacity="${op}" stroke="${color}" stroke-width="12" stroke-linecap="round"><line x1="${x - s}" y1="${y - s}" x2="${x + s}" y2="${y + s}"/><line x1="${x + s}" y1="${y - s}" x2="${x - s}" y2="${y + s}"/></g>`;
+}
+function dot(x, y, r, color, op = 1) { return `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" opacity="${op}"/>`; }
+function underline(x1, x2, y, k, color = C.yellow, op = 1) { return `<line x1="${x1}" y1="${y}" x2="${lerp(x1, x2, k)}" y2="${y}" stroke="${color}" stroke-width="4" opacity="${op}"/>`; }
+// 依進度逐一出現：第 i 個元素在 t0 + i*step 開始、花 dur 秒
+const stagger = (u, t0, i, step = 0.6, dur = 0.7) => ease(P(u, t0 + i * step, t0 + i * step + dur));
+
+// ===================== 程式課動畫共用元件（kt／KT_ 開頭）使用說明 =====================
+// 場景作者只要看這一段。你只寫 <動畫資料夾>/scenes.js（META、s1(u)…sN(u)）與 timing.json，然後執行：
+//   node projects/coding-class-animations/_shared/build.mjs <動畫資料夾>
+// 規則：畫面只由段內時間 u 決定；舞台 1600×900，文字放在 x 60–1540、y 850 以上；字不小於 22；kt 開頭的名字留給本檔。
+// 可以直接用的範本工具：txt(x,y,字,{s字級,f顏色,a對齊,w粗體,c:'t-body'黑體,o透明度})、head(u,小標,大標)、box、P(u,a,b)、ease、lerp、clamp、
+//   arrow(x1,y1,x2,y2,顏色,透明度,雙向,進度)、tick(x,y,大小,透明度)、cross(同 tick)。這些只能在函式裡用；
+//   檔案最上層的 const 只能呼叫：ktTrace ktFind ktAt ktLayout ktTokX ktRowW ktTw ktNum ktF ktBoardW ktEqW ktCellX ktStepsBox。
+// 列號、格號一律從 0 算（畫面上的編號才從 1 開始）。大片底圖用 <path> 畫、不用 <rect>，人走過去才不會被檢查判成「跨框」。
+//
+// 【數字與時間】
+//   ktF(n) 座標取一位小數　ktNum(n) 給人看的數字（負號用 −）　ktTw(字串, 字級) 估計字寬（寧可多估）
+//   ktShow(u, a, b?) 透明度：a 秒淡入（0.5 秒）、b 秒淡出（0.4 秒）；省略 b 就一直留著
+// 【提示與版面】
+//   ktHint(x, y, op) 「先猜，再看」＋暫停符號，約寬 310、高 72，y 是圓心
+//   ktRewind(u, a, b, x=470, y=232) a 到 b 秒顯示「從頭再走一次」　ktSplit() 左右對照的中央虛線（x=800）
+// 【計分牌】ev＝[[時間, 文字], …]，時間到就翻牌；第一筆時間寫 0＝一開始就有；名稱最多 4 字、數值最多 5 字元
+//   ktBoard(x, 名稱, ev, u, {w 寬, y=716, hold=0.8 亮多久, op, tf}) 高 112　ktBoardW(名稱, ev) 自動寬度，用來算下一塊的 x
+//   ktLink(x1, y1, x2, u, t, hold=0.35, y2=711) 數字在 t 秒改變時，從場景連到牌子的短線
+//   例：const EV=[[0,'0'],[2.5,'10']];  g += ktBoard(60,'總分',EV,u) + ktLink(300,600,200,u,2.5);
+// 【人】身高 100（頭頂到腳底），(x, foot)＝兩腳中間的地面；手臂長度固定
+//   ktMan(x, foot, stride=0, {k 縮放, shirt, sleeve, pants, hair 顏色, arms:'up'|'hold'|'point', dir:-1 指左邊, face:'happy'|'think'|'sad', op})
+//   走路：stride 給一直變大的數（走過的距離/16），站著給 0。手的位置（乘 k）：up (x±25, foot−79)、hold (x, foot−38)、point (x+39·dir, foot−62)
+// 【清單】一排格子，(x, y)＝第一格左上角，編號寫在格子上方（往上佔 36；name 在上方時佔 80）
+//   ktCells(x, y, vals, {name, nameAt:'left'|'top', w=72, h=64, gap=8, hot 醒目, dim 變暗（都可給一個格號、陣列或 true）,
+//     count 已放入幾格（可為小數）, ptr 指標位置（可為小數）, ptrLabel 指標下的字, start=1 起始編號, op})
+//   ktCellX(x, i, o) 第 i 格的中心 x（i 可為小數；o 要和 ktCells 用同一份）
+// 【積木】一列＝{ c:顏色名, ind:縮排, t:[內容…] 或一句字串, kind:'hat'|'c'|'else'|'fold' }，kind 省略＝普通積木
+//   顏色名見 KT_COL：event 事件、sense 偵測、data 變數、list 清單、ctrl 控制、op 運算、look 外觀、motion 動作、my 函式
+//   kind 'c'＝C 形（重複、重複直到、如果），內容是後面縮排多 1 的列，自動收底；'else' 縮排和它的 'c' 相同；'fold'＝收合的一段，只寫一句白話
+//   內容：['t',文字] ['f']旗子 ['d',變數選單] ['l',清單選單] ['o',白橢圓] ['v',變數] ['s',詢問的答案] ['h',六角條件] ['w',白話橢圓] ['b','①']空格橢圓 ['x','①']空格六角
+//   例：const ROWS = [
+//     { c:'event', kind:'hat', t:[['t','當'],['f'],['t','被點擊']] },
+//     { c:'ctrl', kind:'c', t:[['t','重複'],['o','10'],['t','次']] },
+//     { c:'ctrl', ind:1, kind:'c', t:[['t','如果'],['h','分數 > 60'],['t','那麼']] },
+//     { c:'data', ind:2, t:[['t','變數'],['d','及格'],['t','改變'],['o','1']] },
+//     { c:'ctrl', ind:1, kind:'else', t:'否則' },
+//     { c:'list', ind:2, kind:'fold', t:'記下要補考的人' },
+//     { c:'look', t:[['t','說出'],['v','及格']] } ];
+//   ktBlocks(ROWS, {x=1034, y=200, h=640 可用高度, right=1540 右界, active 執行中的列（-1＝全亮）, skip:[變暗的列], flash:(標號)=>0到1 空格閃動, op})
+//     最多 16 列、4 層縮排；列高自動 32–37；太高、太寬、縮排寫錯會直接丟出說明。執行中的列左邊有 ▶（往左佔 26）
+//   ktLayout(ROWS, o) 每列 {x, y, w, h, inside:[裡面的列號]}；條件不成立時寫 skip: L[那一列].inside，把跳過的內容變暗
+//   ktTokX(ROWS, o, i, k) 第 i 列第 k 個內容的中心 x（o 都要和 ktBlocks 同一份）
+//   ktTag(x, y, 字, 顏色, op) 積木右邊的小結果，高 35　ktSay(x, y, 字, op, {dir:'left'|'right'|'down', s=48}) 對話泡泡；(x, y)＝尖角的位置，字長自動加寬、縮小
+//   ktRowW(內容, 字級=22) 一列的寬度；ktToks、ktBlockPath 是畫單獨一塊積木用的零件：
+//     `<path d="${ktBlockPath(x,y,ktRowW(T,28),50)}" fill="${KT_COL.ctrl}"/>` + ktToks(x,y,50,T,28)
+// 【執行軌跡】先排好積木什麼時候執行哪一列，左側場景的時間再從軌跡查出來，兩邊就不會對不上
+//   ktTrace([[列號, 秒數, {額外資料}?], …], 起始時間=0) → [{row, a 開始, b 結束, …額外}]
+//   ktAt(軌跡, u) 目前這一步（還沒開始或已結束＝undefined）　ktFind(軌跡, (e)=>條件) 第一個符合的步驟
+//   例：const TR = ktTrace([[0,0.5],[1,0.5,{j:0}],[3,1.2,{j:0,got:5}]], 0.6);
+//       const now = ktAt(TR,u), L = ktLayout(ROWS);  g += ktBlocks(ROWS, { active: now ? now.row : -1 });
+//       if (now && now.got) g += ktTag(L[now.row].x+L[now.row].w+14, L[now.row].y, `得到 ${now.got}`, '#8fd3f0', P(u,now.a,now.a+0.15));
+// 【步驟框】items＝[[標題, 結果字], …]，3–4 個；on＝亮哪一個（-1＝全部一樣）
+//   ktSteps(u, items, on, {x=1030, y=232, w=440, h=106, gap=18, t0=0.5 開始出現, dim:[更暗的]})　ktStepsBox(個數, 同一份 o) → {x,y,w,h}
+//   ktLoopArrow(k, box, label) 框外的迴圈箭頭（k 是 0–1 的進度），label 寫在下方，如「重複 4 次」；往右佔 45、往上 30、往下 100
+// 【算式】parts＝[[文字, 出現時間, 顏色?], …]，由左到右自動排開
+//   ktEq(x, y, parts, u, {s=58, gap=16, a:'start'|'middle', op})　ktEqW(parts, o) 總寬
+// ===================== 使用說明結束 =====================
+
+const KT_BY = 716, KT_BH = 112;
+const KT_COL = { event: '#FFBF00', sense: '#5CB1D6', data: '#FF8C1A', list: '#FF661A', ctrl: '#FFAB19', op: '#40BF4A', look: '#9966FF', motion: '#4C97FF', my: '#FF6680' };
+const KT_IND = 20, KT_Z = 22, KT_RH = [[37, 14], [36, 14], [35, 14], [34, 14], [33, 14], [32, 14], [32, 12], [32, 10]]; // 縮排、積木字級、[列高, C 形底腳高] 由大到小試到放得下
+
+// ---------- 數字與時間 ----------
+const ktF = (n) => Number(n).toFixed(1);
+const ktNum = (n) => (n < 0 ? '−' + Math.abs(n) : String(n)); // 負號用 U+2212
+const ktShow = (u, a, b) => ease(P(u, a, a + 0.5)) * (b === undefined ? 1 : 1 - ease(P(u, b, b + 0.4)));
+// 字寬比例取 LXGW WenKai TC 與 Noto Sans TC 粗體實測的較大者
+const ktCw = (c) => (/[0-9+\-−=<>?"_]/.test(c) ? 0.6 : c === ' ' ? 0.35 : /[ijlI.,:;!|'()[\]/]/.test(c) ? 0.4 : /[frt]/.test(c) ? 0.45 : /[MWmw%]/.test(c) ? 0.97 : /[A-Z]/.test(c) ? 0.77 : /[a-z]/.test(c) ? 0.65 : 1);
+const ktTw = (s, z) => [...String(s)].reduce((a, c) => a + ktCw(c), 0) * z;
+const ktFit = (s, max, w) => Math.max(22, Math.min(max, Math.floor(w / Math.max(ktTw(s, 1), 0.1)))); // 放得進 w 的字級，最小 22
+const ktHas = (v, i) => v === true || v === i || (Array.isArray(v) && v.includes(i));
+
+// ---------- 提示與版面 ----------
+function ktHint(x, y, op = 1) {
+  if (op <= 0) return '';
+  return `<g opacity="${op.toFixed(3)}"><circle cx="${x + 38}" cy="${y}" r="36" fill="none" stroke="#f2c14e" stroke-width="5"/><path d="M${x + 27} ${y - 16} V${y + 16} M${x + 49} ${y - 16} V${y + 16}" stroke="#f2c14e" stroke-width="9" stroke-linecap="round"/>` +
+    txt(x + 94, y - 2, '先猜，再看', { s: 42, w: 1, f: 'var(--yellow)' }) + txt(x + 96, y + 34, '空白鍵可暫停', { c: 't-body', s: 24, f: 'var(--chalk-dim)' }) + '</g>';
+}
+function ktRewind(u, a, b, x = 470, y = 232) {
+  const op = P(u, a - 0.15, a) * (1 - P(u, b, b + 0.25));
+  if (op <= 0) return '';
+  return `<g opacity="${op.toFixed(3)}"><path d="M${x} ${y} l26 -17 v34 Z M${x + 26} ${y} l26 -17 v34 Z" fill="#f2c14e"/>${txt(x + 66, y + 11, '從頭再走一次', { s: 32, f: 'var(--yellow)' })}</g>`;
+}
+const ktSplit = () => '<path d="M800 196 V830" stroke="#a9b3a6" stroke-width="3" stroke-dasharray="10 10"/>';
+
+// ---------- 計分牌 ----------
+const ktBoardNum = (ev) => Math.max(124, Math.ceil(Math.max(...ev.map((e) => ktTw(e[1], 62))) + 12)); // 數字窗的寬度
+const ktBoardW = (name, ev) => Math.ceil(16 + ktTw(name, 34) + 10 + ktBoardNum(ev) + 13);
+function ktBoard(x, name, ev, u, o = {}) {
+  const W = o.w ?? ktBoardW(name, ev), y = o.y ?? KT_BY, hold = o.hold ?? 0.8, nw = Math.min(ktBoardNum(ev), W - 39 - ktTw(name, 34));
+  let i = -1;
+  while (i + 1 < ev.length && u >= ev[i + 1][0]) i++;
+  const k = i >= 0 ? P(u, ev[i][0], ev[i][0] + 0.4) : 1, old = i > 0 ? ev[i - 1][1] : '', cur = i >= 0 ? ev[i][1] : '';
+  const face = String(k < 0.5 ? old : cur), sy = Math.abs(1 - 2 * k), hot = i >= 0 && ev[i][0] > 0 ? 1 - P(u, ev[i][0] + hold, ev[i][0] + hold + 0.35) : 0;
+  const px = x + W - 13 - nw, cy = y + KT_BH / 2, z = ktFit(face, 62, nw - 10);
+  let g = `<g opacity="${(o.op ?? 1).toFixed(3)}"${o.tf ? ` transform="${o.tf}"` : ''}>`;
+  g += `<rect x="${ktF(x)}" y="${y}" width="${ktF(W)}" height="${KT_BH}" rx="14" fill="#16241c" stroke="#FF8C1A" stroke-width="${ktF(3 + 4 * hot)}"/>` + txt(x + 16, cy + 12, name, { s: 34, w: 1 });
+  g += `<rect x="${ktF(px)}" y="${y + 13}" width="${ktF(nw)}" height="${KT_BH - 26}" rx="10" fill="#0a120d" stroke="#6b4a2f" stroke-width="2"/><path d="M${ktF(px + 2)} ${cy} h${ktF(nw - 4)}" stroke="#24352b" stroke-width="2"/>`;
+  if (face !== '' && sy > 0.02) g += `<g transform="translate(0 ${cy}) scale(1 ${sy.toFixed(3)}) translate(0 ${-cy})">${txt(ktF(px + nw / 2), ktF(cy + z * 0.37), face, { a: 'middle', c: 't-body', s: z, w: 1, f: '#ffb35c' })}</g>`;
+  return g + '</g>';
+}
+function ktLink(x1, y1, x2, u, t, hold = 0.35, y2 = KT_BY - 5) {
+  const op = 1 - P(u, t + hold, t + hold + 0.3), k = ease(P(u, t - 0.35, t));
+  return op <= 0 || k < 0.05 ? '' : arrow(x1, y1, x2, y2, '#FF8C1A', op.toFixed(3), false, k);
+}
+
+// ---------- 人 ----------
+const ktDark = (hex) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.87).toString(16).padStart(2, '0')).join(''); // 袖子用的深一階顏色
+function ktMan(x, foot, stride = 0, o = {}) {
+  const pt = (dx, dy) => `${ktF(x + dx)} ${ktF(foot + dy)}`, a = 9 * Math.sin(stride), hip = stride ? 4 : 7, l1 = stride ? 11 * Math.sin(stride) : -7, l2 = -l1, dir = o.dir ?? 1;
+  const shirt = o.shirt || '#f2c14e', sleeve = o.sleeve || (o.shirt ? ktDark(o.shirt) : '#d9a93a'), ink = '#2a2019';
+  // 兩隻手的終點；每一種姿勢手臂都是同樣長度（22.4）
+  let L = [-21 - a * 0.6, -36], R = [21 - a * 0.6, -36];
+  if (o.arms === 'up') { L = [-25, -79]; R = [25, -79]; } else if (o.arms === 'hold') { L = [-7, -38]; R = [7, -38]; } else if (o.arms === 'point') { if (dir < 0) L = [-39, -62]; else R = [39, -62]; }
+  const arms = `<path d="M${pt(-17, -58)} L${pt(...L)} M${pt(17, -58)} L${pt(...R)}" stroke="${sleeve}" stroke-width="9"/>`;
+  const body = `<path d="M${pt(-17, -58)} q0 -8 8 -8 h18 q8 0 8 8 v26 q0 6 -6 6 h-22 q-6 0 -6 -6 Z" fill="${shirt}"/>`;
+  const eyes = (dx, dy) => `<circle cx="${ktF(x - 6 + dx)}" cy="${ktF(foot + dy)}" r="2.2" fill="${ink}"/><circle cx="${ktF(x + 6 + dx)}" cy="${ktF(foot + dy)}" r="2.2" fill="${ink}"/>`;
+  const line = (d) => `<path d="${d}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  const face = o.face === 'happy' ? line(`M${pt(-9, -80)} q3 -5 6 0 M${pt(3, -80)} q3 -5 6 0`) + `<path d="M${pt(-6, -76)} h12 q-1 8 -6 8 q-5 0 -6 -8 Z" fill="#8a3324"/>`
+    : o.face === 'think' ? eyes(2.5, -82.5) + line(`M${pt(-1, -73)} l7 -1.5`)
+      : o.face === 'sad' ? eyes(0, -79) + line(`M${pt(-10, -83.5)} l6 -2.5 M${pt(10, -83.5)} l-6 -2.5 M${pt(-5, -70.5)} q5 -5 10 0`)
+        : eyes(0, -81) + line(`M${pt(-5, -74)} q5 4 10 0`);
+  const g = `<path d="M${pt(-hip, -30)} L${pt(l1, -4)} M${pt(hip, -30)} L${pt(l2, -4)}" stroke="${o.pants || '#4a6f8a'}" stroke-width="10"/>` + (o.arms === 'hold' ? body + arms : arms + body) +
+    `<circle cx="${ktF(x)}" cy="${ktF(foot - 83)}" r="17" fill="#f3d3a8"/><path d="M${pt(-17, -85)} a17 17 0 0 1 34 0 q-17 -9 -34 0 Z" fill="${o.hair || '#4b372a'}"/>` + face;
+  const k = o.k ?? 1;
+  return `<g stroke-linecap="round" opacity="${(o.op ?? 1).toFixed(3)}"${k !== 1 ? ` transform="translate(${ktF(x)} ${ktF(foot)}) scale(${k.toFixed(3)}) translate(${ktF(-x)} ${ktF(-foot)})"` : ''}>${g}</g>`;
+}
+
+// ---------- 清單 ----------
+const ktCellX = (x, i, o = {}) => x + i * ((o.w ?? 72) + (o.gap ?? 8)) + (o.w ?? 72) / 2;
+function ktCells(x, y, vals, o = {}) {
+  const w = o.w ?? 72, h = o.h ?? 64, count = o.count ?? vals.length, top = o.nameAt === 'top';
+  let g = `<g opacity="${(o.op ?? 1).toFixed(3)}">`;
+  if (o.name) g += txt(top ? x : x - 18, top ? y - 50 : ktF(y + h / 2 + 12), o.name, { a: top ? 'start' : 'end', s: 34, w: 1, f: '#ff9a66' });
+  vals.forEach((v, i) => {
+    const cx = ktCellX(x, i, o), k = ease(P(count, i, i + 1)), hot = ktHas(o.hot, i) && k > 0.5, z = ktFit(v, 36, w - 12);
+    g += `<g opacity="${ktHas(o.dim, i) ? 0.35 : 1}">` + txt(ktF(cx), y - 12, (o.start ?? 1) + i, { a: 'middle', c: 't-body', s: 24, w: hot, f: hot ? 'var(--yellow)' : 'var(--chalk-dim)' });
+    if (k < 1) g += `<rect x="${ktF(cx - w / 2)}" y="${y}" width="${w}" height="${h}" rx="8" fill="none" stroke="#a9b3a6" stroke-width="2.5" stroke-dasharray="8 7" opacity="${(0.7 * (1 - k)).toFixed(3)}"/>`;
+    if (k > 0) g += `<g opacity="${k.toFixed(3)}"><rect x="${ktF(cx - w / 2)}" y="${y}" width="${w}" height="${h}" rx="8" fill="${hot ? '#f2c14e' : '#16241c'}" stroke="${hot ? '#fff3cf' : KT_COL.list}" stroke-width="${hot ? 4 : 3}"/>` +
+      txt(ktF(cx), ktF(y + h / 2 + z * 0.36), v, { a: 'middle', c: 't-body', s: z, w: 1, f: hot ? '#1a2b23' : 'var(--chalk)' }) + '</g>';
+    g += '</g>';
+  });
+  if (o.ptr !== undefined) {
+    const px = ktCellX(x, o.ptr, o);
+    g += `<path d="M${ktF(px)} ${y + h + 9} l14 22 h-28 Z" fill="#f2c14e"/>`;
+    if (o.ptrLabel) g += txt(ktF(px), y + h + 62, o.ptrLabel, { a: 'middle', s: 28, w: 1, f: 'var(--yellow)' });
+  }
+  return g + '</g>';
+}
+
+// ---------- 積木 ----------
+const ktTokW = ([k, s], z) => (k === 'f' ? z : k === 't' ? ktTw(s, z) : k === 'b' || k === 'x' ? 4.4 * z : k === 'h' ? ktTw(s, z) + 1.7 * z : ktTw(s, z) + (k === 'o' && String(s).length < 2 ? 1.5 : 1) * z);
+const ktRowW = (toks, z = KT_Z, gap = 8, pad = 12) => toks.reduce((a, t) => a + ktTokW(t, z) + gap, 0) - gap + 2 * pad;
+const ktRowToks = (r) => (typeof r.t === 'string' ? [['t', r.t]] : r.t);
+function ktToks(x, y, h, toks, z = KT_Z, flash = () => 0, gap = 8, pad = 12) { // 一列積木裡的字與格子
+  let g = '', cx = x + pad;
+  const cy = y + h / 2, sh = Math.max(h - 8, 26);
+  for (const tk of toks) {
+    const [k, s] = tk, w = ktTokW(tk, z), mid = cx + w / 2;
+    const T = (f, size = z) => txt(ktF(mid), ktF(cy + size * 0.36), s, { a: 'middle', c: 't-body', s: size, w: 1, f });
+    const bar = (rx, fill, st = 'rgba(0,0,0,.22)', sw = 1.5, extra = '') => `<rect x="${ktF(cx)}" y="${ktF(cy - sh / 2)}" width="${ktF(w)}" height="${sh}" rx="${rx}" fill="${fill}" stroke="${st}" stroke-width="${sw}"${extra}/>`;
+    const hex = (fill, st, sw, extra = '') => `<path d="M${ktF(cx)} ${cy} l${sh / 2} ${-sh / 2} H${ktF(cx + w - sh / 2)} l${sh / 2} ${sh / 2} l${-sh / 2} ${sh / 2} H${ktF(cx + sh / 2)} Z" fill="${fill}" stroke="${st}" stroke-width="${sw}" stroke-linejoin="round"${extra}/>`;
+    if (k === 't') g += T('#fff');
+    else if (k === 'f') g += `<path d="M${ktF(cx + 3)} ${cy + 12} V${cy - 12}" stroke="#2f6b3a" stroke-width="3" stroke-linecap="round"/><polygon points="${ktF(cx + 4)},${cy - 12} ${ktF(cx + 21)},${cy - 7} ${ktF(cx + 4)},${cy + 2}" fill="#2fa84a" stroke="#1d5c2c" stroke-width="1"/>`;
+    else if (k === 'd') g += bar(5, '#d9700a', 'rgba(0,0,0,.25)') + T('#fff');
+    else if (k === 'l') g += bar(5, '#d9480a', 'rgba(0,0,0,.25)') + T('#fff');
+    else if (k === 'o') g += bar(sh / 2, '#fff') + T('#2b3a33');
+    else if (k === 'w') g += bar(sh / 2, '#fff7e0') + T('#6b3a00');
+    else if (k === 'v') g += bar(sh / 2, KT_COL.data) + T('#fff');
+    else if (k === 's') g += bar(sh / 2, KT_COL.sense) + T('#fff');
+    else if (k === 'h') g += hex(KT_COL.op, 'rgba(0,0,0,.25)', 1.5) + T('#fff');
+    else if (k === 'b' || k === 'x') {
+      const on = flash(s), st = `rgba(255,255,255,${(0.55 + 0.45 * on).toFixed(3)})`, fill = `rgba(20,33,26,${(0.95 - 0.35 * on).toFixed(3)})`, ds = ' stroke-dasharray="7 5"';
+      g += (k === 'x' ? hex(fill, st, 3, ds) : bar(sh / 2, fill, st, 3, ds)) + T('#ffe39a', Math.min(z + 3, sh - 2));
+    } else throw new Error(`積木內容種類「${k}」不存在（可用 t f d l o v s h w b x）`);
+    cx += w + gap;
+  }
+  return g;
+}
+const ktDip = (h) => (h < 36 ? 3.5 : 5), ktNotch = (h) => `l4 ${ktDip(h)} h14 l4 ${-ktDip(h)}`, ktBump = (h) => `l-4 ${ktDip(h)} h-14 l-4 ${-ktDip(h)}`; // 上下卡榫；列矮時做淺一點，才不會碰到下一列的字
+function ktBlockPath(x, y, w, h, hat = false) {
+  return (hat ? `M${x} ${y + 4} q36 -22 92 -4 H${ktF(x + w - 4)}` : `M${x} ${y + 4} q0 -4 4 -4 H${x + 14} ${ktNotch(h)} H${ktF(x + w - 4)}`) +
+    ` q4 0 4 4 V${y + h - 4} q0 4 -4 4 H${x + 36} ${ktBump(h)} H${x + 4} q-4 0 -4 -4 Z`;
+}
+// C 形／E 形：bars＝由上到下每一條橫桿 [{y,h}, …]，第一條是積木本身、最後一條是底腳，中間的是「否則」
+function ktCPath(x, w, bars) {
+  const s = x + KT_IND, r = ktF(x + w - 4), rh = bars[0].h;
+  let d = `M${x} ${bars[0].y + 4} q0 -4 4 -4 H${x + 14} ${ktNotch(rh)} H${r}`;
+  bars.forEach((b, i) => {
+    if (i) d += ` H${s + 4} q-4 0 -4 4 V${b.y - 4} q0 4 4 4 H${r}`;
+    d += ` q4 0 4 4 V${b.y + b.h - 4} q0 4 -4 4 H${(i < bars.length - 1 ? s : x) + 36} ${ktBump(rh)}`;
+  });
+  return d + ` H${x + 4} q-4 0 -4 -4 Z`;
+}
+// 每列的位置；C 形的收底由縮排推算，C 形的列另有 bars
+function ktLayout(rows, o = {}) {
+  const x0 = o.x ?? 1034, y0 = o.y ?? 200, limit = y0 + (o.h ?? 640), right = o.right ?? 1540;
+  const bad = (i, why) => { throw new Error(`積木第 ${i} 列「${ktRowToks(rows[i]).map((t) => t[1] || '').join('')}」${why}`); };
+  const place = ([rh, foot]) => {
+    const L = [], open = []; // open：還沒收底的 C 形，由外到內
+    let y = y0;
+    const gapIfEmpty = (c, i) => { if (c.last === i - 1) y += foot; }; // 裡面沒有積木時留一點空
+    const close = (i, ind, keep) => {
+      while (open.length && (open.at(-1).ind > ind || (open.at(-1).ind === ind && !keep))) { const c = open.pop(); gapIfEmpty(c, i); c.bars.push({ y, h: foot }); y += foot; }
+    };
+    rows.forEach((r, i) => {
+      const ind = r.ind || 0, isElse = r.kind === 'else';
+      if (!KT_COL[r.c]) bad(i, `的顏色名「${r.c}」不存在`);
+      close(i, ind, isElse);
+      const box = open.at(-1);
+      if (isElse && (!box || box.ind !== ind)) bad(i, '是 else，但前面沒有同縮排的 c');
+      if (!isElse && ind !== (box ? box.ind + 1 : 0)) bad(i, `縮排 ${ind} 不對，這裡應該是 ${box ? box.ind + 1 : 0} 以內`);
+      if (isElse) gapIfEmpty(box, i);
+      L[i] = { x: x0 + ind * KT_IND, y, h: rh, inside: [] };
+      for (const c of open) if (!(isElse && c === box)) L[c.last].inside.push(i);
+      if (isElse) { box.bars.push({ y, h: rh }); box.last = i; box.mates.push(i); } else if (r.kind === 'c') { L[i].bars = [{ y, h: rh }]; open.push({ ind, bars: L[i].bars, last: i, mates: (L[i].mates = [i]) }); }
+      y += rh;
+    });
+    close(rows.length, -1, false);
+    return { L, bottom: y };
+  };
+  let fit;
+  for (const size of KT_RH) { fit = place(size); if (fit.bottom <= limit) break; }
+  if (fit.bottom > limit) throw new Error(`積木太高：${rows.length} 列排到 y=${fit.bottom}，超過 ${limit}。請把一部分改成 fold 或減少列數`);
+  fit.L.forEach((b, i) => {
+    const toks = ktRowToks(rows[i]), room = right - b.x, over = ktRowW(toks) - room, slack = 4 * (toks.length + 1); // 太寬時先把間隙從 8 縮到 4、兩端從 12 縮到 8
+    if (over > slack) bad(i, `太寬，超出右界 ${Math.ceil(over - slack)}，請縮短文字`);
+    const f = Math.max(0, over / slack);
+    b.gap = 8 - 4 * f; b.pad = 12 - 4 * f; b.w = ktRowW(toks, KT_Z, b.gap, b.pad);
+  });
+  for (const b of fit.L) if (b.mates) { const w = Math.max(...b.mates.map((m) => fit.L[m].w)); for (const m of b.mates) fit.L[m].w = w; } // 如果／否則一樣寬
+  return fit.L;
+}
+function ktTokX(rows, o, i, k) {
+  const b = ktLayout(rows, o)[i], toks = ktRowToks(rows[i]);
+  return b.x + b.pad + toks.slice(0, k).reduce((a, t) => a + ktTokW(t, KT_Z) + b.gap, 0) + ktTokW(toks[k], KT_Z) / 2;
+}
+function ktBlocks(rows, o = {}) {
+  const L = ktLayout(rows, o), act = o.active ?? -1, toksOf = (i) => ktToks(L[i].x, L[i].y, L[i].h, ktRowToks(rows[i]), KT_Z, o.flash, L[i].gap, L[i].pad);
+  const one = (i) => {
+    const r = rows[i], b = L[i], on = i === act, col = KT_COL[r.c];
+    if (r.kind === 'else' && !on) return ''; // 平常跟著它的 C 形一起畫
+    const d = r.kind === 'c' ? ktCPath(b.x, b.w, b.bars)
+      : r.kind === 'else' ? `M${b.x} ${b.y} H${ktF(b.x + b.w - 4)} q4 0 4 4 V${b.y + b.h - 4} q0 4 -4 4 H${b.x + KT_IND + 36} ${ktBump(b.h)} H${b.x} Z`
+        : ktBlockPath(b.x, b.y, b.w, b.h, r.kind === 'hat');
+    const look = r.kind === 'fold' ? `fill="${col}" fill-opacity="0.22" stroke="${on ? '#fff' : col}" stroke-width="${on ? 4 : 2.5}"${on ? '' : ' stroke-dasharray="7 5"'}`
+      : `fill="${col}" stroke="${on ? '#fff' : 'rgba(0,0,0,.35)'}" stroke-width="${on ? 4 : 1.5}"`;
+    const mates = (b.mates || []).filter((m) => m !== i && m !== act).map(toksOf).join('');
+    return `<g opacity="${!on && (o.skip || []).includes(i) ? (act < 0 ? 0.3 : 0.5) : 1}"><path d="${d}" ${look} stroke-linejoin="round"/>${toksOf(i)}${mates}</g>`;
+  };
+  let g = `<g opacity="${(o.op ?? 1).toFixed(3)}"><g opacity="${act < 0 ? 1 : 0.6}">${rows.map((_, i) => (i === act ? '' : one(i))).join('')}</g>`; // 其他列整組一起變暗
+  if (act >= 0) { const y = L[act].y + L[act].h / 2; g += one(act) + `<path d="M${L[0].x - 26} ${y - 11} l18 11 l-18 11 Z" fill="#fff"/>`; } // 執行中的最後畫，白框才不會被蓋住
+  return g + '</g>';
+}
+function ktTag(x, y, s, color = '#8fd3f0', op = 1) {
+  const w = ktTw(s, 26) + 26;
+  return `<g opacity="${op.toFixed(3)}"><rect x="${ktF(x)}" y="${y}" width="${ktF(w)}" height="35" rx="10" fill="#14211a" stroke="${color}" stroke-width="2.5"/>${txt(ktF(x + w / 2), y + 27, s, { a: 'middle', s: 26, w: 1, f: color })}</g>`;
+}
+function ktSay(x, y, s, op = 1, o = {}) { // (x, y)＝尖角的位置
+  if (op <= 0) return '';
+  const dir = o.dir || 'left', room = dir === 'left' ? 1540 - x - 14 : dir === 'right' ? x - 14 - 60 : 1480;
+  const z = ktFit(s, o.s ?? 48, room - 36), w = Math.max(z * 1.9, ktTw(s, z) + 36), h = z + 12, r = Math.min(16, h / 2 - 9);
+  const l = dir === 'left' ? x + 14 : dir === 'right' ? x - 14 - w : Math.max(60, Math.min(1540 - w, x - w / 2)), t = dir === 'down' ? y - 16 - h : y - h / 2, c = (a, b) => `q${a} ${b}`;
+  const d = `M${ktF(l + r)} ${ktF(t)} h${ktF(w - 2 * r)} ${c(r, 0)} ${r} ${r} ` + (dir === 'right' ? `V${ktF(y - 9)} L${ktF(x)} ${ktF(y)} L${ktF(l + w)} ${ktF(y + 9)} ` : '') + `V${ktF(t + h - r)} ${c(0, r)} ${-r} ${r} ` +
+    (dir === 'down' ? `H${ktF(x + 10)} L${ktF(x)} ${ktF(y)} L${ktF(x - 10)} ${ktF(t + h)} ` : '') + `H${ktF(l + r)} ${c(-r, 0)} ${-r} ${-r} ` + (dir === 'left' ? `V${ktF(y + 9)} L${ktF(x)} ${ktF(y)} L${ktF(l)} ${ktF(y - 9)} ` : '') + `V${ktF(t + r)} ${c(0, -r)} ${r} ${-r} Z`;
+  return `<g opacity="${op.toFixed(3)}"><path d="${d}" fill="#fff" stroke="#9966FF" stroke-width="4" stroke-linejoin="round"/>${txt(ktF(l + w / 2), ktF(t + h / 2 + z * 0.36), s, { a: 'middle', c: 't-body', s: z, w: 1, f: '#5b34b5' })}</g>`;
+}
+
+// ---------- 執行軌跡 ----------
+function ktTrace(steps, t0 = 0) {
+  let t = t0;
+  return steps.map(([row, sec, x]) => { const e = { ...x, row, a: t, b: t + sec }; t += sec; return e; });
+}
+const ktAt = (trace, u) => trace.find((e) => u >= e.a && u < e.b);
+const ktFind = (trace, test) => trace.find(test);
+
+// ---------- 步驟框 ----------
+const ktStepsBox = (n, o = {}) => ({ x: o.x ?? 1030, y: o.y ?? 232, w: o.w ?? 440, h: n * ((o.h ?? 106) + (o.gap ?? 18)) - (o.gap ?? 18) });
+function ktSteps(u, items, on = -1, o = {}) {
+  const { x, y: y0, w } = ktStepsBox(items.length, o), h = o.h ?? 106, gap = o.gap ?? 18;
+  return items.map(([title, res = ''], i) => {
+    const y = y0 + i * (h + gap), lit = i === on, a = ktShow(u, (o.t0 ?? 0.5) + i * 0.25) * (ktHas(o.dim, i) ? 0.4 : on >= 0 && !lit ? 0.62 : 1);
+    return `<g opacity="${a.toFixed(3)}">${box(x, y, w, h, lit ? '#f2c14e' : 'var(--chalk-dim)', 1, lit ? '#4a3d18' : 'var(--board-deep)')}` +
+      txt(x + 20, y + 42, title, { s: ktFit(title, 32, w - 36), w: lit, f: lit ? '#ffe39a' : 'var(--chalk)' }) + txt(x + 66, y + 88, res, { c: 't-body', s: ktFit(res, 32, w - 86), w: 1, f: 'var(--yellow)' }) + '</g>';
+  }).join('');
+}
+function ktLoopArrow(k, b, label = '') {
+  if (k <= 0) return '';
+  const cx = b.x + b.w / 2, bot = b.y + b.h, len = 24 + 2 * (b.w / 2 + 45) + (b.h + 58) + 14;
+  return `<path d="M${cx} ${bot + 4} V${bot + 28} H${b.x + b.w + 45} V${b.y - 30} H${cx} V${b.y - 16}" fill="none" stroke="${KT_COL.ctrl}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="${ktF(len * k)} ${ktF(len * 2)}"/>` +
+    (k > 0.98 ? `<path d="M${cx} ${b.y - 2} l-13 -20 h26 Z" fill="${KT_COL.ctrl}"/>` : '') + (label ? txt(cx, bot + 90, label, { a: 'middle', s: 54, w: 1, f: KT_COL.ctrl, o: k.toFixed(3) }) : '');
+}
+
+// ---------- 算式 ----------
+const ktEqW = (parts, o = {}) => parts.reduce((a, p) => a + ktTw(p[0], o.s ?? 58) + (o.gap ?? 16), 0) - (o.gap ?? 16);
+function ktEq(x, y, parts, u, o = {}) {
+  const s = o.s ?? 58, gap = o.gap ?? 16;
+  let cx = o.a === 'middle' ? x - ktEqW(parts, o) / 2 : x, g = '';
+  for (const [t, at, color] of parts) {
+    const w = ktTw(t, s);
+    g += txt(ktF(cx + w / 2), y, t, { a: 'middle', c: 't-body', s, w: 1, f: color, o: (ktShow(u, at) * (o.op ?? 1)).toFixed(3) });
+    cx += w + gap;
+  }
+  return g;
+}
+
+// 大富翁（第 4 題）場景。數字全部由 mbSim 算出：F2（5 格、擲 1 2 3）、F3／F4（2 格、擲 6）、F7（最後才檢查）、F9（挑戰題，只列題目不算答案）。
+const META = {
+  title: '大富翁：最後有多少錢？', subtitle: '9 段・可停在任一段討論',
+  ariaLabel: '棋子在圍成一圈的棋盤上一格一格走，停在哪一格就拿到或付出那一格的錢；走過頭就扣掉一圈，不夠付就變成 0 元',
+  note: '出處：題目頁 https://bdesigner.star-kids.info/blockly2/index34.php?value=4（題目文字已改寫）。鍵盤：空白鍵播放／暫停，左右方向鍵換段，F 鍵全螢幕。畫面只由時間決定。',
+  works: [['題目網站：大富翁', '到這裡把積木完成', 'https://bdesigner.star-kids.info/blockly2/index34.php?value=4']],
+};
+
+// ===================== 模擬 =====================
+// each＝每一次都檢查「不夠付就變 0」；false＝等到最後才檢查（F7）
+function mbSim(board, rolls, each = true) {
+  let pos = 1, money = 0;
+  const rounds = rolls.map((r) => {
+    const from = pos, raw = from + r, subs = [], before = money;
+    for (pos = raw; pos > board.length;) subs.push(pos -= board.length);
+    const gain = board[pos - 1], sum = before + gain;
+    money = each && sum < 0 ? 0 : sum;
+    return { r, from, raw, subs, pos, gain, before, sum, after: money };
+  });
+  return { board, rounds, end: Math.max(0, money) };
+}
+const MB_A = mbSim([10, -5, 0, 20, -10], [1, 2, 3]);              // F2
+const MB_LATE = mbSim([10, -5, 0, 20, -10], [1, 2, 3], false);    // F7
+const MB_B2 = mbSim([50, -30], [6, 6]);                           // F3、F4
+const MB_Q = { board: [50, -20, 10, -5], rolls: [4, 1, 1, 1] };   // F9：只列題目
+const mbSign = (n) => (n > 0 ? '+' + n : ktNum(n));
+
+// ===================== 棋盤：一條可以彎成圈、也可以拉直的帶子 =====================
+const MB_FILL = ['#2b556d', '#38613f', '#67502a', '#54467a', '#70403d'], MB_EDGE = ['#7fb6d9', '#8fd18a', '#d9b36a', '#b9a3e3', '#e8a08f'];
+const MB_BIG = { R: 179, T: 146, lane: 46, tx: -31, br: 20, bs: 28, ms: 38, pk: 1, cx: 340, cy: 448 };
+const MB_SM = { R: 124, T: 112, lane: 33, tx: -23, br: 14, bs: 22, ms: 26, pk: 0.74, cx: 600, cy: 440 };
+// k＝1 圍成圈（剪口在正下方）、k＝0 拉直；回傳 (第幾格 s, 往外多少 off) → [x, y]，s 可以超過格數
+function mbGeo(n, k = 1, z = MB_BIG, line = {}) {
+  const l = line.l ?? 130, L = lerp(l, 2 * Math.PI * z.R / n, k * k), q = k * 2 * Math.PI / (n * L);
+  const ax = lerp((line.x ?? 62) + n * l / 2, z.cx, k), ay = lerp(line.y ?? 380, z.cy - z.R, k);
+  return (s, off = 0) => {
+    const d = (s - n / 2) * L, t = q * d, flat = q < 1e-5;
+    return [ax + (flat ? d : Math.sin(t) / q) + off * Math.sin(t), ay + (flat ? 0 : (1 - Math.cos(t)) / q) - off * Math.cos(t)];
+  };
+}
+function mbCellPath(G, i, T, m = 0.012) {
+  const N = 26, out = [], inn = [];
+  for (let j = 0; j <= N; j++) { const s = lerp(i + m, i + 1 - m, j / N); out.push(G(s, T / 2)); inn.unshift(G(s, -T / 2)); }
+  return 'M' + [...out, ...inn].map((p) => `${ktF(p[0])} ${ktF(p[1])}`).join(' L') + ' Z';
+}
+// o：{z, hot 亮框的格, hotOp, over:{i, t, op} 編號暫時寫成別的數字, hide 金錢換成的字, vop 金錢透明度, op}
+function mbBoard(G, board, o = {}) {
+  const z = o.z || MB_BIG;
+  let g = `<g opacity="${(o.op ?? 1).toFixed(3)}">`;
+  board.forEach((v, i) => {
+    g += `<path d="${mbCellPath(G, i, z.T)}" fill="${MB_FILL[i % 5]}" stroke="${MB_EDGE[i % 5]}" stroke-width="3" stroke-linejoin="round"/>`;
+  });
+  if (o.hot !== undefined && (o.hotOp ?? 1) > 0) g += `<path d="${mbCellPath(G, o.hot, z.T)}" fill="#f2c14e" fill-opacity="${(0.16 * (o.hotOp ?? 1)).toFixed(3)}" stroke="#ffe39a" stroke-width="7" stroke-linejoin="round" opacity="${(o.hotOp ?? 1).toFixed(3)}"/>`;
+  board.forEach((v, i) => {
+    const [x, y] = G(i + 0.5, z.tx), over = o.over && o.over.i === i ? o.over : null, by = y - z.ms * 0.56, red = over && over.t > board.length;
+    g += `<circle cx="${ktF(x)}" cy="${ktF(by)}" r="${red ? z.br + 3 : z.br}" fill="${red ? '#e66a5c' : '#14211a'}" stroke="${red ? '#fff' : MB_EDGE[i % 5]}" stroke-width="2"/>` + txt(ktF(x), ktF(by + z.bs * 0.36), over ? over.t : i + 1, { a: 'middle', c: 't-body', s: z.bs, w: 1, f: red ? '#fff' : '#efe9d8' });
+    g += txt(ktF(x), ktF(y + z.ms * 0.88), o.hide ?? mbSign(v), { a: 'middle', c: 't-body', s: z.ms, w: 1, f: o.hide ? '#cfd6c8' : v > 0 ? '#a6e59f' : v < 0 ? '#ffab9e' : '#cfd6c8', o: o.vop ?? 1 });
+  });
+  return g + '</g>';
+}
+// 棋盤外的格子：虛線框，只有編號（i 從 0 算）
+function mbGhost(G, i, op, o = {}) {
+  if (op <= 0) return '';
+  const [x, y] = G(i + 0.5, -33), col = MB_EDGE[i % (o.n || 5)];
+  return `<g opacity="${op.toFixed(3)}"><path d="${mbCellPath(G, i, 146, 0.03)}" fill="${o.fill || '#1b2c24'}" fill-opacity="${o.fo ?? 0.85}" stroke="${col}" stroke-width="3.5" stroke-dasharray="11 9"/>${txt(ktF(x), ktF(y + 15), i + 1, { a: 'middle', c: 't-body', s: 42, w: 1, f: col, o: (o.top ?? 1).toFixed(3) })}</g>`;
+}
+function mbPawn(x, foot, k = 1, op = 1) {
+  return `<g opacity="${op.toFixed(3)}" transform="translate(${ktF(x)} ${ktF(foot)}) scale(${k})"><path d="M-18 -6 a18 7 0 0 0 36 0 a18 7 0 0 0 -36 0 Z M-13 -8 Q-4 -20 -6 -36 H6 Q4 -20 13 -8 Z" fill="#f0594a" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><circle cx="0" cy="-43" r="11.5" fill="#f0594a" stroke="#fff" stroke-width="2.5"/><path d="M-5 -48 q2 -4 6 -4" fill="none" stroke="#ffd2cb" stroke-width="3" stroke-linecap="round"/></g>`;
+}
+// 跳起來時往上抬；在圓圈下半部少抬一點（並稍微放大），才不會碰到格子裡的字
+const mbPawnAt = (G, s, lift = 0, z = MB_BIG, dx = 0, dy = 0) => { const [x, y] = G(s, z.lane), up = clamp(0.5 + (y - G(s, z.lane + 1)[1]) * 0.5, 0.12, 1); return mbPawn(x + dx, y + 27 * z.pk - lift * 36 * z.pk * up + dy, z.pk * (1 + 0.1 * lift)); };
+// 一格一格跳：hops＝[{a, b, from, to}]（從 0 算的格號）；回傳 s 位置、lift 離地 0–1、n 這一趟已經落地幾格、i 第幾趟
+function mbTrack(u, start, hops) {
+  let r = { s: start + 0.5, lift: 0, n: 0, i: -1 };
+  hops.forEach((h, k) => {
+    if (u < h.a) return;
+    const N = Math.abs(h.to - h.from), dir = Math.sign(h.to - h.from), q = P(u, h.a, h.b) * N, j = Math.min(N - 1, Math.floor(q)), f = u >= h.b ? 1 : Math.min(1, (q - j) / 0.8);
+    r = { s: h.from + 0.5 + dir * (j + (f < 0.5 ? 2 * f * f : 1 - 2 * (1 - f) * (1 - f))), lift: f < 1 ? Math.sin(Math.PI * f) : 0, n: j + (f >= 1 ? 1 : 0), i: k };
+  });
+  return r;
+}
+
+// ===================== 骰子 =====================
+const MB_PIP = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
+// (x, y) 中心、w 邊長、lit＝已經走掉幾點（變橘色）
+function mbDie(x, y, w, face, o = {}) {
+  const d = w * 0.27, r = w * (face === 1 ? 0.13 : 0.1);
+  return `<g opacity="${(o.op ?? 1).toFixed(3)}" transform="translate(${ktF(x)} ${ktF(y)}) rotate(${ktF(o.rot || 0)})"><rect x="${ktF(-w / 2)}" y="${ktF(-w / 2)}" width="${ktF(w)}" height="${ktF(w)}" rx="${ktF(w * 0.19)}" fill="#f7f2e4" stroke="#2a2019" stroke-width="3"/>` +
+    MB_PIP[face].map(([a, b], i) => `<circle cx="${ktF(a * d)}" cy="${ktF(b * d)}" r="${ktF(r * (i < (o.lit || 0) ? 1.25 : 1))}" fill="${i < (o.lit || 0) ? '#f07b12' : '#2a2019'}"/>`).join('') + '</g>';
+}
+// a 到 b 秒從 A 滾到 B（A、B＝[x, y, 邊長]），停下來是 face
+function mbRoll(u, a, b, A, B, face, o = {}) {
+  const p = P(u, a, b), k = 1 - (1 - p) * (1 - p), seq = [5, 2, 6, 3, 1, 4], shown = p > 0.72 ? face : seq[(Math.floor(p * 9) + face) % 6];
+  const hop = p < 1 ? Math.abs(Math.sin(p * Math.PI * 2.5)) * (1 - p) * 60 : 0;
+  return mbDie(lerp(A[0], B[0], k), lerp(A[1], B[1], k) - hop, lerp(A[2], B[2], k), shown, { rot: (1 - k) * 560 * (o.dir ?? -1), lit: o.lit, op: o.op });
+}
+const MB_ROW1 = (i) => [684 + i * 122, 448, 104], MB_ROW = (i) => [690 + i * 110, 300, 84], // 第 1 段的位置、之後排隊的位置
+  MB_SPOT = [800, 590, 124];
+// 三顆骰子：排在上面等，輪到的滾下來，走完再收回去。sc＝每一輪的時間 {ra, rb 滾, ha, hb 走, bk 收}
+function mbDice(u, sim, sc, tr, o = {}) {
+  return sim.rounds.map((R, i) => {
+    const s = sc[i], q = o.intro ?? 1, home = MB_ROW(i).map((v, j) => lerp(MB_ROW1(i)[j], v, q)), back = s.bk === undefined ? 0 : ease(P(u, s.bk, s.bk + 0.4));
+    let g = txt(ktF(home[0]), ktF(home[1] - home[2] / 2 - lerp(30, 18, q)), `第 ${i + 1} 次`, { a: 'middle', s: 28, w: u >= s.ra && !back, f: u >= s.ra && !back ? 'var(--yellow)' : 'var(--chalk-dim)' });
+    if (u < s.ra) g += mbDie(...home, R.r);
+    else if (back > 0) g += mbDie(lerp(MB_SPOT[0], home[0], back), lerp(MB_SPOT[1], home[1], back), lerp(MB_SPOT[2], home[2], back), R.r, { lit: R.r, op: 1 - 0.5 * back });
+    else g += mbRoll(u, s.ra, s.rb, home, MB_SPOT, R.r, { lit: tr.i === i ? tr.n : 0 });
+    return g;
+  }).join('') + (o.after || '');
+}
+
+// ===================== 身上的錢（圓圈中間，每枚 5 元） =====================
+function mbCoin(x, y, r, o = {}) {
+  const w = Math.max(0.12, Math.abs(o.spin ?? 1));
+  return `<g opacity="${(o.op ?? 1).toFixed(3)}"><ellipse cx="${ktF(x)}" cy="${ktF(y)}" rx="${ktF(r * w)}" ry="${r}" fill="${o.owe ? 'none' : '#e9b93c'}" stroke="${o.owe ? '#ff8d7e' : '#7a5410'}" stroke-width="3"${o.owe ? ' stroke-dasharray="6 5"' : ''}/>${w > 0.98 ? txt(ktF(x), ktF(y + 8), '5', { a: 'middle', c: 't-body', s: 22, w: 1, f: o.owe ? '#ff8d7e' : '#4a3206' }) : ''}</g>`;
+}
+// 依照每一輪的收付讓硬幣飛進飛出。slot(j)＝第 j 枚的位置（以圓心為 0）；edge＝圓洞邊緣半徑
+function mbPurse(u, sim, sc, o) {
+  const { cx, cy, r, slot, edge } = o;
+  let i = -1;
+  sc.forEach((s, k) => { if (u >= s.pa) i = k; });
+  const put = (j, e) => { const [x, y] = slot(j, cnt); return mbCoin(cx + x, cy + y, r, e); };
+  if (i < 0) return '';
+  const R = sim.rounds[i], s = sc[i], [ex, ey] = mbGeo(sim.board.length, 1, { R: edge, cx: 0, cy: 0 })(R.pos - 0.5, 0), step = 0.14, dur = Math.max(0.3, s.pb - s.pa - step * (Math.abs(R.gain) / 5 - 1));
+  const cnt = R.gain > 0 ? Math.max(1, R.sum / 5) : lerp(Math.max(1, R.before / 5), Math.max(1, R.sum / 5), ease(P(u, s.pb, s.pb + 0.3)));
+  const fly = (j, k, out, die) => { // k＝第幾枚起飛
+    const p = P(u, s.pa + k * step, s.pa + k * step + dur), q = ease(out ? 1 - p : p), [x, y] = slot(j, cnt);
+    if (!out && p <= 0) return '';
+    return mbCoin(cx + lerp(ex, x, q), cy + lerp(ey, y, q), r, { spin: p > 0 && p < 1 ? Math.cos(p * Math.PI * 4) * 0.97 : 1, op: die ? 1 - P(p, 0.85, 1) : out ? 1 - P(p, 0.8, 1) : P(p, 0, 0.15) });
+  };
+  const have = Math.max(0, R.before) / 5, owed = Math.max(0, -R.before) / 5, want = Math.abs(R.gain) / 5;
+  let g = '';
+  for (let j = 0; j < (R.gain < 0 ? Math.min(have, Math.max(0, R.sum / 5)) : have); j++) g += put(j);
+  if (R.gain > 0) {
+    if (owed) g += put(0, { owe: true, op: 1 - P(u, s.pa + dur * 0.8, s.pa + dur) });
+    for (let k = 0; k < want; k++) g += k < owed ? fly(0, k, false, true) : fly(have + k - owed, k, false);
+  } else {
+    for (let k = 0; k < Math.min(want, have); k++) g += fly(have - 1 - k, k, true);
+    for (let k = 0; k < want - have; k++) { // 不夠付的部分：空的硬幣框，往那一格抖一下
+      const p = P(u, s.pa, s.pa + 0.9), [x, y] = slot(k, 1), d = 0.16 * Math.sin(p * Math.PI * 4) * (1 - p), gone = s.ca === undefined ? 0 : P(u, s.ca, s.ca + 0.3);
+      g += mbCoin(cx + lerp(x, ex, d), cy + lerp(y, ey, d), r, { owe: true, op: P(u, s.pa, s.pa + 0.2) * (1 - gone) });
+    }
+  }
+  return g;
+}
+const MB_SLOT = (j, n) => [(j - (n - 1) / 2) * 41, -4], MB_SLOT4 = (j) => [(j % 2 ? 1 : -1) * 17, (j > 1 ? 1 : -1) * 17];
+const mbNow = (sim, sc, u, key = 'pb') => { let i = -1; sc.forEach((s, k) => { if (u >= s[key]) i = k; }); return i; };
+// 大圓圈的一整組：棋盤、棋子、骰子、身上的錢。o：{amount 圓心寫出金額, dice, k 彎曲程度, start, hops}
+function mbStage(u, sim, sc, o = {}) {
+  const hops = sim.rounds.map((R, i) => ({ a: sc[i].ha, b: sc[i].hb, from: R.from - 1, to: R.raw - 1 })), tr = mbTrack(u, 0, [...(o.pre || []), ...hops]), off = (o.pre || []).length;
+  const ti = tr.i - off, G = mbGeo(sim.board.length, 1), i = mbNow(sim, sc, u, 'hb'), R = sim.rounds[i], s = sc[i], next = sc[i + 1];
+  const hot = R ? P(u, s.hb, s.hb + 0.2) * (next ? 1 - P(u, next.ra, next.ra + 0.3) : 1) : 0;
+  const over = R && R.subs.length && s.sub && u >= s.hb && u < s.sub ? { i: R.pos - 1, t: R.raw } : null;
+  let g = mbBoard(G, sim.board, { hot: R ? R.pos - 1 : o.hot, hotOp: R ? hot : o.hotOp ?? 0, over }) + mbPawnAt(G, tr.s, tr.lift);
+  if (o.dice !== false) g += mbDice(u, sim, sc, { i: ti, n: tr.n }, { intro: o.intro });
+  const j = mbNow(sim, sc, u), short = R && R.sum < 0 && u >= s.pa + 0.3 && u < (s.ca ?? 99) + 0.4 && i === mbNow(sim, sc, u, 'pa');
+  let hole = txt(MB_BIG.cx, MB_BIG.cy - 46, '身上', { a: 'middle', s: 28, f: 'var(--chalk-dim)' }) + mbPurse(u, sim, sc, { cx: MB_BIG.cx, cy: MB_BIG.cy, r: 18, slot: MB_SLOT, edge: 86 });
+  if (o.amount) hole += txt(MB_BIG.cx, MB_BIG.cy + 62, `${j < 0 ? 0 : sim.rounds[j].after} 元`, { a: 'middle', s: 44, w: 1, f: short ? '#ff9d8f' : 'var(--yellow)' });
+  else if (short) hole += txt(MB_BIG.cx, MB_BIG.cy + 56, '不夠付', { a: 'middle', s: 32, w: 1, f: '#ff9d8f' });
+  return g + `<g opacity="${(o.pop ?? 1).toFixed(3)}">${hole}</g>`;
+}
+// 計分牌的翻牌時間
+const mbEvPos = (sim, sc, t0 = 0) => [[t0, '1'], ...sim.rounds.flatMap((R, i) => [[sc[i].hb, String(R.raw)], ...R.subs.map((v) => [sc[i].sub, String(v)])])];
+const mbEvMoney = (sim, sc, t0 = 0, each = true) => [[t0, '0'], ...sim.rounds.flatMap((R, i) => [[sc[i].pb, ktNum(R.sum)], ...(each && R.sum < 0 ? [[sc[i].ca, '0']] : [])])];
+const MB_X2 = 311; // 「金額」牌的左邊（「位置」固定在 x 60）
+const mbMoneyLink = (u, sim, sc, x = 345, from = 545) => sim.rounds.map((R, i) => ktLink(340, from, x, u, sc[i].pb)).join('');
+
+// ===================== 第 1 段：最後有多少錢？ =====================
+function s1(u) {
+  const G = mbGeo(5, 1), drop = P(u, 0.5, 1.1), [px, py] = G(0.5, MB_BIG.lane);
+  let g = head(u, '停在哪一格，就拿到或付出那一格的錢', '最後有多少錢？') + mbBoard(G, MB_A.board, { hot: 0, hotOp: ktShow(u, 1.1, 3) });
+  g += mbPawn(px, py + 27 - (1 - drop * drop) * 70 - (u > 1.1 ? Math.abs(Math.sin(P(u, 1.1, 1.5) * Math.PI)) * 12 : 0), 1, P(u, 0.4, 0.6));
+  g += txt(340, 402, '身上', { a: 'middle', s: 28, f: 'var(--chalk-dim)' }) + txt(340, 510, '0 元', { a: 'middle', s: 44, w: 1, f: 'var(--yellow)' });
+  MB_A.rounds.forEach((R, i) => {
+    const a = 1.7 + i * 1.1, x = 684 + i * 122;
+    g += txt(x, 366, `第 ${i + 1} 次`, { a: 'middle', s: 30, o: ktShow(u, a + 0.6).toFixed(3) });
+    if (u > a) g += mbRoll(u, a, a + 1, [760 + i * 60, 720, 60], MB_ROW1(i), R.r, { op: P(u, a, a + 0.12), dir: i === 2 ? 1 : -1 });
+  });
+  g += txt(1040, 250, '+', { c: 't-body', s: 46, w: 1, f: '#a6e59f' }) + txt(1090, 248, '拿到這麼多錢', { s: 36 }) + txt(1040, 312, '−', { c: 't-body', s: 46, w: 1, f: '#ffab9e' }) + txt(1090, 310, '付出這麼多錢', { s: 36 });
+  const q = ktShow(u, 5.1), pop = 1 + 0.12 * Math.sin(P(u, 5.1, 5.7) * Math.PI);
+  g += `<g opacity="${q.toFixed(3)}" transform="translate(1285 500) scale(${pop.toFixed(3)}) translate(-1285 -500)">${txt(1285, 520, '？', { a: 'middle', s: 170, w: 1, f: 'var(--yellow)' })}</g>`;
+  return g + txt(1285, 620, '最後有多少錢？', { a: 'middle', s: 58, w: 1, o: q.toFixed(3) }) + ktHint(1130, 735, ktShow(u, 7));
+}
+
+// ===================== 第 2 段：走走看 =====================
+const MB_T2 = [
+  { ra: 0.8, rb: 1.7, ha: 1.9, hb: 2.6, pa: 3.0, pb: 3.9, ca: 4.7, bk: 5.4 },
+  { ra: 5.9, rb: 6.7, ha: 6.9, hb: 8.2, pa: 8.5, pb: 9.5, bk: 10.1 },
+  { ra: 10.6, rb: 11.4, ha: 11.6, hb: 13.4, pa: 13.7, pb: 14.5 },
+];
+function s2(u) {
+  let g = head(u, '一次走一格，走完才算錢', '走走看') + mbStage(u, MB_A, MB_T2, { amount: true, intro: ease(P(u, 0.15, 0.7)) });
+  MB_A.rounds.forEach((R, i) => {
+    const s = MB_T2[i], y = 232 + i * 170, plus = R.gain > 0, poor = R.sum < 0, col = plus ? '#a6e59f' : '#ffab9e';
+    g += txt(1040, y, `第 ${i + 1} 次　走到第 ${R.pos} 格`, { s: 32, f: 'var(--chalk-dim)', o: ktShow(u, s.hb).toFixed(3) });
+    g += ktEq(1040, y + 68, [[String(R.before), s.pa], [plus ? '+' : '−', s.pa], [String(Math.abs(R.gain)), s.pa, col], ...(poor ? [['→', s.ca], [String(R.after), s.ca, 'var(--yellow)']] : [['=', s.pb], [String(R.after), s.pb, 'var(--yellow)']])], u);
+    if (poor) g += txt(1040, y + 112, '不夠付，就變成 0 元', { s: 32, w: 1, f: '#ff9d8f', o: ktShow(u, s.pb - 0.4).toFixed(3) });
+  });
+  return g + txt(1285, 790, `最後有 ${MB_A.end} 元`, { a: 'middle', s: 64, w: 1, f: 'var(--yellow)', o: ktShow(u, 15.4).toFixed(3) });
+}
+
+// ===================== 第 3 段：走過頭怎麼辦？ =====================
+function mbScissors(x, y, open) {
+  const blade = (s) => `<g transform="rotate(${ktF(s * (5 + 17 * open))})"><path d="M-5 14 L0 -62 L6 12 Z" fill="#dfe6ea" stroke="#5a6a72" stroke-width="2" stroke-linejoin="round"/><circle cx="${s * -4}" cy="32" r="14" fill="none" stroke="#e8875b" stroke-width="7"/></g>`;
+  return `<g transform="translate(${ktF(x)} ${ktF(y)})">${blade(-1)}${blade(1)}<circle cx="0" cy="6" r="4" fill="#5a6a72"/></g>`;
+}
+function s3(u) {
+  const R = MB_A.rounds[2], n = MB_A.board.length, k = 1 - ease(P(u, 2.3, 3.9)) + ease(P(u, 11.1, 12.4)), G = mbGeo(n, k);
+  const back = mbTrack(u, R.raw - 1, [{ a: 0.4, b: 1.2, from: R.raw - 1, to: R.from - 1 }]);          // 倒回第 4 格
+  const go = mbTrack(u, R.from - 1, [{ a: 4.3, b: 6.6, from: R.from - 1, to: R.raw - 1 }]);           // 往前走 3 格
+  const fx = ease(P(u, 8.2, 9.2)), fy = ease(P(u, 7.8, 8.6)) * (1 - ease(P(u, 10.4, 11))), dx = -n * 130 * fx, dy = 166 * fy, settled = u >= 11;
+  let g = head(u, '只看第 3 次：從第 4 格，往前走 3 格', '走過頭怎麼辦？');
+  const rw = P(u, 0.1, 0.3) * (1 - P(u, 1.3, 1.6));
+  if (rw > 0) g += `<g opacity="${rw.toFixed(3)}"><path d="M650 450 l26 -17 v34 Z M676 450 l26 -17 v34 Z" fill="#f2c14e"/>${txt(716, 461, '倒回第 3 次', { s: 34, f: 'var(--yellow)' })}</g>`;
+  // 剪開的地方
+  const cut = P(u, 1.5, 2.2);
+  g += mbBoard(G, MB_A.board, { hot: settled || (u >= 10.8) ? R.pos - 1 : undefined, hotOp: P(u, 10.8, 11.1) });
+  if (u > 1.3 && u < 2.7) g += `<path d="M340 ${ktF(708)} V${ktF(708 - 168 * cut)}" stroke="#1a2b23" stroke-width="9" opacity="${(1 - P(u, 2.3, 2.5)).toFixed(3)}"/><g opacity="${(P(u, 1.3, 1.5) * (1 - P(u, 2.3, 2.6))).toFixed(3)}">${mbScissors(340, lerp(770, 602, cut), 0.5 + 0.5 * Math.cos(cut * Math.PI * 5))}</g>`;
+  // 第 6、7 格：棋盤上沒有的格子，等棋子走到才出現
+  const step = (6.6 - 4.3) / R.r, piece = [n, n + 1].map((c, j) => mbGhost(G, c, u < 10.4 ? P(u, 4.3 + step * (j + 1) - 0.25, 4.3 + step * (j + 1) + 0.1) : 1 - P(u, 10.8, 11.05), { top: 1 - P(u, 10.3, 10.5) })).join('');
+  if (u > 4.5 && u < 11.1) g += `<g transform="translate(${ktF(dx)} ${ktF(dy)})">${piece}</g>`;
+  // 往回退一圈的箭頭
+  const ar = ktShow(u, 8.5, 10.2);
+  if (ar > 0) { const [x7] = G(R.raw - 0.5); g += arrow(x7, 556, 62 + 130 * 2 + 14, 556, '#f2c14e', ar.toFixed(3), false, ease(P(u, 8.5, 9.2))) + txt(660, 532, `退回一圈，${n} 格`, { a: 'middle', s: 34, w: 1, f: 'var(--yellow)', o: (ar * P(u, 9.1, 9.4)).toFixed(3) }); }
+  const pos = u < 4.3 ? back : go, s = settled ? R.pos - 0.5 : pos.s;
+  g += settled ? mbPawnAt(G, s) : mbPawnAt(G, s, pos.lift, MB_BIG, dx, dy);
+  // 骰子：從桌面移到右邊算式旁
+  const mv = ease(P(u, 1.4, 2.2)), lit = u < 0.4 ? R.r : u < 1.2 ? R.r - back.n : u < 4.3 ? 0 : go.n;
+  g += mbDie(lerp(800, 1440, mv), lerp(590, 292, mv), lerp(124, 88, mv), R.r, { lit });
+  // 右側算式
+  g += txt(1040, 236, `從第 ${R.from} 格往前走 ${R.r} 格`, { s: 34, o: ktShow(u, 2.2).toFixed(3) }) + ktEq(1040, 312, [[String(R.from), 2.6], ['+', 4.3], [String(R.r), 4.3], ['=', 6.6], [String(R.raw), 6.6, '#8fd18a']], u);
+  g += txt(1040, 392, `棋盤上沒有第 ${R.raw} 格！`, { s: 42, w: 1, f: '#ff9d8f', o: ktShow(u, 6.9).toFixed(3) });
+  g += txt(1040, 500, '走過頭了，扣掉一圈', { s: 34, o: ktShow(u, 8).toFixed(3) }) + ktEq(1040, 576, [[String(R.raw), 8.4], ['−', 8.8], [String(n), 8.8, 'var(--yellow)'], ['=', 9.4], [String(R.pos), 9.4, '#8fd18a']], u);
+  return g + txt(1040, 690, `第 ${R.raw} 格，就是第 ${R.pos} 格`, { s: 46, w: 1, f: 'var(--yellow)', o: ktShow(u, 10.6).toFixed(3) });
+}
+
+// ===================== 第 4 段：把棋盤記進清單 =====================
+const MB_DRAW = { x: 62, y: 526, w: 114, front: 56 }, mbDrawX = (i) => MB_DRAW.x + 65 + i * 130;
+function mbChip(x, y, v, i, o = {}) {
+  const k = o.k ?? 1, on = o.on ?? 0;
+  return `<g transform="translate(${ktF(x)} ${ktF(y)}) scale(${k.toFixed(3)})" opacity="${(o.op ?? 1).toFixed(3)}"><path d="M-42 -14 q0 -8 8 -8 h68 q8 0 8 8 v28 q0 8 -8 8 h-68 q-8 0 -8 -8 Z" fill="${on ? '#f2c14e' : MB_FILL[i]}" stroke="${on ? '#fff3cf' : MB_EDGE[i]}" stroke-width="3"/>${txt(0, 12, ktNum(v), { a: 'middle', c: 't-body', s: 34, w: 1, f: on ? '#1a2b23' : '#fff' })}</g>`;
+}
+function s4(u) {
+  const B = MB_A.board, G = mbGeo(5, 1 - ease(P(u, 0.5, 1.8))), ask = 3, at = (i) => 2.2 + i * 0.62, pull = ease(P(u, 8.1, 8.7)), D = MB_DRAW;
+  let g = head(u, '一格放一個抽屜，編號要對齊', '把棋盤記進清單');
+  g += mbBoard(G, B, { hot: u < 1.8 ? MB_A.rounds[2].pos - 1 : ask, hotOp: u < 1.8 ? 1 - P(u, 0.4, 0.9) : ktShow(u, 9.9) }) + mbPawnAt(G, MB_A.rounds[2].pos - 0.5);
+  // 抽屜
+  const op = ktShow(u, 1.5);
+  g += `<g opacity="${op.toFixed(3)}">` + txt(728, 596, '清單「棋盤」', { s: 38, w: 1, f: '#ff9a66' });
+  B.forEach((v, i) => {
+    const x = mbDrawX(i), open = ease(P(u, at(i) - 0.2, at(i) + 0.2)), ext = i === ask ? 44 * pull : 0, h = 10 + 56 * open + ext, y = D.y + h, on = i === ask && u >= 8.1;
+    g += `<path d="M${x - 50} ${D.y} H${x + 50} L${x + 54} ${ktF(y + 4)} H${x - 54} Z" fill="#0e1712" stroke="#8a4a24" stroke-width="3" stroke-linejoin="round"/>`;
+    g += `<path d="M${x - 57} ${ktF(y + 8)} q0 -8 8 -8 h98 q8 0 8 8 v40 q0 8 -8 8 h-98 q-8 0 -8 -8 Z" fill="${on ? '#f2c14e' : '#d9591a'}" stroke="${on ? '#fff3cf' : '#ff9a66'}" stroke-width="3"/>` + txt(x - 18, ktF(y + 41), i + 1, { a: 'middle', c: 't-body', s: 36, w: 1, f: on ? '#1a2b23' : '#fff' }) + `<circle cx="${x + 24}" cy="${ktF(y + 28)}" r="8" fill="${on ? '#6b4a0a' : '#ffd9b8'}"/>`;
+  });
+  g += '</g>';
+  // 每一格的錢：從棋盤的格子掉進抽屜
+  B.forEach((v, i) => {
+    const a = at(i), p = P(u, a, a + 0.55), y1 = D.y + 36 + (i === ask ? 26 * pull : 0);
+    if (u >= a) g += mbChip(mbDrawX(i), lerp(434, y1, p * p) - (u > a + 0.55 ? 6 * Math.sin(P(u, a + 0.55, a + 0.8) * Math.PI) : 0), v, i, { on: i === ask && u >= 8.4 });
+  });
+  // 指標一格一格找到第 4 個抽屜
+  const ptr = mbTrack(u, 0, [{ a: 6.5, b: 8, from: 0, to: ask }]), pop = ktShow(u, 5.9), px = mbDrawX(ptr.s - 0.5), py = 662 + 44 * pull;
+  if (pop > 0) g += `<g opacity="${pop.toFixed(3)}"><path d="M${ktF(px)} ${ktF(py - 6 * ptr.lift)} l18 28 h-36 Z" fill="#f2c14e"/>${txt(ktF(px), ktF(py + 66), `第 ${Math.round(ptr.s + 0.5)} 格`, { a: 'middle', s: 34, w: 1, f: 'var(--yellow)' })}</g>`;
+  // 右側
+  const e = ktShow(u, 0.9, 5.2);
+  if (e > 0) g += txt(1040, 330, '照順序，', { s: 46, o: e.toFixed(3) }) + txt(1040, 396, '一格一格放進抽屜', { s: 46, o: e.toFixed(3) });
+  g += txt(1040, 262, `第 ${ask + 1} 格多少錢？`, { s: 54, w: 1, o: ktShow(u, 5.6).toFixed(3) }) + txt(1040, 336, `開第 ${ask + 1} 個抽屜`, { s: 40, f: 'var(--chalk-dim)', o: ktShow(u, 7.8).toFixed(3) });
+  if (u > 8.9) {
+    const p = ease(P(u, 8.9, 9.8)), q = 1 - p, bz = (a, b, c, d) => q * q * q * a + 3 * q * q * p * b + 3 * q * p * p * c + p * p * p * d;
+    g += mbChip(bz(mbDrawX(ask), 720, 1000, 1160), bz(588, 880, 820, 470), B[ask], ask, { on: 1, k: lerp(1, 2.1, p) }) + txt(1270, 496, '元', { s: 64, w: 1, f: 'var(--yellow)', o: ktShow(u, 9.7).toFixed(3) });
+  }
+  return g + txt(1040, 650, '知道是第幾格，', { s: 42, o: ktShow(u, 10.1).toFixed(3) }) + txt(1040, 708, '就開第幾個抽屜', { s: 42, w: 1, f: 'var(--yellow)', o: ktShow(u, 10.1).toFixed(3) });
+}
+
+// ===================== 第 5 段：每擲一次都做一樣的事 =====================
+const MB_T5 = [
+  { ra: 1.7, rb: 2.3, ha: 2.4, hb: 2.9, pa: 3.1, pb: 3.7, ca: 4.2, bk: 4.6 },
+  { ra: 4.9, rb: 5.4, ha: 5.5, hb: 6.4, pa: 6.6, pb: 7.2, ca: 7.5, bk: 7.8 },
+  { ra: 8.1, rb: 8.6, ha: 8.7, hb: 10, sub: 10.5, pa: 10.8, pb: 11.3, ca: 11.6 },
+];
+const MB_P5 = mbEvPos(MB_A, MB_T5), MB_M5 = mbEvMoney(MB_A, MB_T5);
+function s5(u) {
+  const n = 5, k = ease(P(u, 0.2, 1.1)), op = P(u, 1, 1.4);
+  let g = head(u, '把剛才的動作排成步驟', '每擲一次都做一樣的事') + ktRewind(u, 0.25, 1.4, 690, 560);
+  if (k < 1) { // 接上一段：拉直的棋盤捲回圓圈、抽屜收起來
+    const G = mbGeo(n, k);
+    g += mbBoard(G, MB_A.board, { hot: 3, hotOp: 1 - P(u, 0, 0.4) }) + mbPawnAt(G, 1.5);
+  } else g += mbStage(u, MB_A, MB_T5, { pre: [{ a: 1.15, b: 1.5, from: 1, to: 0 }], dice: u > 1.4, pop: op });
+  if (u >= 1.1 && u <= 1.4) g += `<g opacity="${P(u, 1.1, 1.4).toFixed(3)}">${mbDice(0, MB_A, MB_T5, { i: -1, n: 0 })}</g>`;
+  g += mbMoneyLink(u, MB_A, MB_T5) + ktBoard(60, '位置', MB_P5, u, { op: ktShow(u, 0.9) }) + ktBoard(MB_X2, '金額', MB_M5, u, { op: ktShow(u, 0.9) });
+  // 右側四個步驟
+  const i = Math.max(0, mbNow(MB_A, MB_T5, u, 'ra')), R = MB_A.rounds[i], s = MB_T5[i], end = u > 12;
+  const on = u < 1.6 || end ? -1 : u < s.ha ? 0 : u < s.pa ? 1 : u < s.pb + 0.15 ? 2 : 3;
+  const items = [['① 擲骰子，問點數', u >= s.rb ? `${R.r} 點` : ''],
+    ['② 往前走，超過就扣一圈', s.sub && u >= s.sub ? `${R.raw} − ${n} ＝ ${R.pos}` : u >= s.hb ? (s.sub ? `走到「${R.raw}」` : `第 ${R.pos} 格`) : ''],
+    ['③ 拿到或付出那格的錢', u >= s.pb ? `${mbSign(R.gain)} 元` : ''],
+    ['④ 不夠付，就變成 0', u >= s.ca ? (R.sum < 0 ? `${ktNum(R.sum)} → 0` : '夠付，不用變') : '']];
+  return g + ktSteps(u, items, on) + ktLoopArrow(ease(P(u, 11.9, 12.7)), ktStepsBox(4), `重複 ${MB_A.rounds.length} 次`);
+}
+
+// ===================== 第 6 段：積木跟著動 =====================
+const mbRows = (a, b, c) => [
+  { c: 'event', kind: 'hat', t: [['t', '當'], ['f'], ['t', '被點擊']] },                                   // 0
+  { c: 'list', kind: 'fold', t: '把每一格的錢存進清單「棋盤」' },                                              // 1
+  { c: 'data', t: [['t', '變數'], ['d', '位置'], ['t', '設為'], ['o', '1']] },                              // 2
+  { c: 'data', t: [['t', '變數'], ['d', '金額'], ['t', '設為'], ['o', '0']] },                              // 3
+  { c: 'sense', t: [['t', '詢問'], ['o', '擲幾次'], ['t', '並等待']] },                                      // 4
+  { c: 'data', t: [['t', '變數'], ['d', '次數'], ['t', '設為'], ['s', '詢問的答案']] },                       // 5
+  { c: 'ctrl', kind: 'c', t: [['t', '重複'], ['v', '次數'], ['t', '次']] },                                 // 6
+  { c: 'sense', ind: 1, t: [['t', '詢問'], ['o', '骰子點數'], ['t', '並等待']] },                            // 7
+  { c: 'data', ind: 1, t: [['t', '變數'], ['d', '位置'], ['t', '改變'], ['s', '詢問的答案']] },               // 8
+  { c: 'ctrl', ind: 1, kind: 'c', t: [['t', '重複直到'], a] },                                             // 9
+  { c: 'data', ind: 2, t: [['t', '變數'], ['d', '位置'], ['t', '設為'], b] },                               // 10
+  { c: 'data', ind: 1, t: [['t', '變數'], ['d', '金額'], ['t', '改變'], c] },                               // 11
+  { c: 'ctrl', ind: 1, kind: 'c', t: [['t', '如果'], ['h', '不夠付嗎？'], ['t', '那麼']] },                   // 12
+  { c: 'data', ind: 2, t: [['t', '變數'], ['d', '金額'], ['t', '設為'], ['o', '0']] },                      // 13
+  { c: 'look', t: [['t', '說出'], ['v', '金額']] },                                                        // 14
+];
+const MB_ROWS6 = mbRows(['h', '走回棋盤裡了嗎？'], ['w', '扣掉一圈'], ['w', '這一格的錢']), MB_ROWS9 = mbRows(['x', '①'], ['b', '②'], ['b', '③']);
+const MB_TR = ktTrace([
+  [0, 0.25], [1, 0.6], [2, 0.35], [3, 0.35], [4, 0.45, { tag: `得到 ${MB_A.rounds.length}` }], [5, 0.3],
+  ...MB_A.rounds.flatMap((R, i) => {
+    const d = [[0.3, 0.9, 0.7, 0.4, 0, 0.7, 0.55, 0.5], [0.2, 0.8, 0.95, 0.35, 0, 0.7, 0.35, 0], [0.2, 0.8, 1.2, 0.55, 0.85, 0.6, 0.35, 0]][i], x = (o) => ({ i, ...o });
+    return [[6, d[0], x({ tag: `第 ${i + 1} 次` })], [7, d[1], x({ late: `得到 ${R.r}` })], [8, d[2], x({ late: `變成 ${R.raw}` })],
+      ...R.subs.flatMap((v) => [[9, d[3], x({ tag: '還沒' })], [10, d[4], x({ late: `變成 ${v}`, sub: 1 })]]), [9, d[3], x({ tag: '是', skip: 9 })],
+      [11, d[5], x({ late: `${mbSign(R.gain)} 元` })], ...(R.sum < 0 ? [[12, d[6], x({ tag: '不夠付' })], [13, d[7], x({ late: '變成 0', zero: 1 })]] : [[12, d[6], x({ tag: '夠付', skip: 12 })]])];
+  }), [14, 9, { say: MB_A.end }],
+], 0.7);
+const MB_T6 = MB_A.rounds.map((R, i) => {
+  const f = (row, t = () => true) => ktFind(MB_TR, (e) => e.i === i && e.row === row && t(e)), z = f(13), sub = f(10), next = ktFind(MB_TR, (e) => e.row === 6 && e.i === i + 1);
+  return { ra: f(7).a, rb: f(7).b - 0.3, ha: f(8).a, hb: f(8).b - 0.12, ...(sub ? { sub: sub.a + 0.45 } : {}), pa: f(11).a, pb: f(11).b - 0.32, ...(z ? { ca: z.a + 0.2 } : {}), ...(next ? { bk: next.a - 0.2 } : {}) };
+});
+const MB_P6 = [[0, ''], ...mbEvPos(MB_A, MB_T6, ktFind(MB_TR, (e) => e.row === 2).a + 0.1)], MB_M6 = [[0, ''], ...mbEvMoney(MB_A, MB_T6, ktFind(MB_TR, (e) => e.row === 3).a + 0.1)];
+// 積木右邊的小結果：判斷的結果跟著那一列亮；動作的結果等東西動完才出現，並多留 0.4 秒
+function mbTags(L, tr, u) {
+  return tr.map((e) => {
+    const b = L[e.row], x = b.x + b.w + 14, on = u >= e.a && u < e.b;
+    if (e.tag) return on ? ktTag(x, b.y, e.tag, e.tag === '還沒' || e.tag === '不夠付' ? '#ff9d8f' : '#8fd3f0', P(u, e.a, e.a + 0.12)) : '';
+    if (e.late) return u >= e.b - 0.3 && u < e.b + 0.4 ? ktTag(x, b.y, e.late, '#ffb35c', P(u, e.b - 0.3, e.b - 0.18) * (1 - P(u, e.b + 0.25, e.b + 0.4))) : '';
+    return on && e.say !== undefined ? ktSay(b.x + b.w + 10, b.y + b.h / 2, e.say, P(u, e.a + 0.2, e.a + 0.5)) : '';
+  }).join('');
+}
+function s6(u) {
+  const now = ktAt(MB_TR, u), L = ktLayout(MB_ROWS6), first = ktFind(MB_TR, (e) => e.row === 1), start = u < first.a;
+  const store = now && now.row === 1 ? Math.min(4, Math.floor(P(u, now.a, now.b) * 5)) : undefined, fade = P(u, 0, 0.3);
+  let g = head(u, '把剛才的步驟變成積木', '積木跟著動') + ktRewind(u, 0.1, 0.7, 640, 450);
+  const pre = [{ a: 0.15, b: 0.6, from: 1, to: 0 }];
+  g += mbStage(u, MB_A, MB_T6, { pre, hot: store ?? (start && u < 0.4 ? 1 : undefined), hotOp: store !== undefined ? 1 : start ? 1 - P(u, 0, 0.4) : 0 });
+  g += mbMoneyLink(u, MB_A, MB_T6) + ktBoard(60, '位置', MB_P6, u) + ktBoard(MB_X2, '金額', MB_M6, u);
+  g += ktBlocks(MB_ROWS6, { active: now ? now.row : -1, skip: now && now.skip ? L[now.skip].inside : [], op: fade });
+  return g + mbTags(L, MB_TR, u);
+}
+
+// ===================== 第 7 段：什麼時候變 0？ =====================
+const mbIf = (ind) => [{ c: 'ctrl', ind, kind: 'c', t: [['t', '如果'], ['h', '不夠付嗎？'], ['t', '那麼']] }, { c: 'data', ind: ind + 1, t: [['t', '變數'], ['d', '金額'], ['t', '設為'], ['o', '0']] }];
+const MB_HEAD7 = [{ c: 'ctrl', kind: 'c', t: [['t', '重複'], ['o', '3'], ['t', '次']] }, { c: 'data', ind: 1, kind: 'fold', t: '走一走，拿錢付錢' }], MB_SAY7 = { c: 'look', t: [['t', '說出'], ['v', '金額']] };
+const MB_R7L = [...MB_HEAD7, ...mbIf(1), MB_SAY7], MB_R7R = [...MB_HEAD7, ...mbIf(0), MB_SAY7];
+const MB_T7 = [
+  { ra: 0.9, rb: 1.4, ha: 1.5, hb: 2.0, pa: 2.2, pb: 2.8, ca: 3.7 },
+  { ra: 6.0, rb: 6.5, ha: 6.6, hb: 7.4, pa: 7.6, pb: 8.6 },
+  { ra: 9.4, rb: 9.9, ha: 10.0, hb: 11.1, pa: 11.3, pb: 11.8 },
+];
+const MB_M7L = mbEvMoney(MB_A, MB_T7), MB_M7R = mbEvMoney(MB_LATE, MB_T7, 0, false);
+const MB_TR7L = ktTrace([[0, 0.3], [1, 2.2], [2, 0.5], [3, 2.2], [0, 0.4], [1, 2.8], [2, 0.5], [0, 0.2], [1, 2.4], [2, 0.5], [4, 9]], 0.6), MB_TR7R = ktTrace([[0, 0.3], [1, 2.2], [0, 3.1], [1, 2.8], [0, 0.7], [1, 2.4], [2, 0.6], [4, 9]], 0.6);
+function mbHalf(u, X, sim, rows, tr7, ev, name, good) {
+  const z = { ...MB_SM, cx: X + 600 }, bo = { x: X + 90, y: 252, h: 260, right: X + 470 }, now = ktAt(tr7, u), G = mbGeo(5, 1, z), L = ktLayout(rows, bo);
+  const hops = sim.rounds.map((R, i) => ({ a: MB_T7[i].ha, b: MB_T7[i].hb, from: R.from - 1, to: R.raw - 1 })), tr = mbTrack(u, 0, hops), i = mbNow(sim, MB_T7, u, 'hb'), R = sim.rounds[i], nx = MB_T7[i + 1];
+  const sc = MB_T7.map((s) => (good ? s : { ...s, ca: undefined })), show = (t0, t1) => ktShow(u, t0, t1).toFixed(3);
+  let g = txt(X + 60, 226, name, { s: 38, w: 1, f: good ? '#8fd18a' : '#ff9d8f' });
+  g += ktBlocks(rows, { ...bo, active: now ? now.row : -1, skip: now && now.row === 2 && sim.rounds[mbNow(sim, MB_T7, u)].sum >= 0 ? L[2].inside : [] });
+  g += mbBoard(G, sim.board, { z, hot: R ? R.pos - 1 : 0, hotOp: R ? 1 - (nx ? P(u, nx.ra, nx.ra + 0.3) : 0) : 0 }) + mbPawnAt(G, tr.s, tr.lift, z);
+  g += mbPurse(u, sim, sc, { cx: z.cx, cy: z.cy, r: 15, slot: MB_SLOT4, edge: 58 });
+  // 骰子
+  const d = Math.max(0, mbNow(sim, MB_T7, u, 'ra')), S = MB_T7[d], at = [X + 122, 610, 96];
+  g += u < S.ra ? mbDie(...at, 1, { op: P(u, 0, 0.3) }) : mbRoll(u, S.ra, S.rb, [at[0], at[1] - 16, 88], at, sim.rounds[d].r, { lit: tr.i === d ? tr.n : 0 });
+  // 骰子旁邊的一句話：這一刻發生什麼事
+  const say = (s, col, a, b) => { const o = show(a, b); return Number(o) > 0 ? txt(X + 202, 622, s, { s: 38, w: 1, f: col, o }) : ''; };
+  if (good) g += say('不夠付！', '#ff9d8f', 2.9, 3.6) + say('變成 0 元', '#8fd18a', 3.9, 5.7) + say('夠付', '#8fd18a', 8.9, 9.6) + say('夠付', '#8fd18a', 12.1);
+  else g += say('沒有檢查', '#ff9d8f', 2.9, 4.3) + say('欠 5 元', '#ff9d8f', 4.6, 7.4) + say('還掉 5 元', '#ff9d8f', 7.8, 9.6) + say('夠付', '#ff9d8f', 12.1);
+  if (!good && u >= 2.9 && u < 7.4) g += `<circle cx="${z.cx - 17}" cy="${z.cy - 17}" r="${ktF(24 + 3 * Math.sin(u * 6))}" fill="none" stroke="#ff8d7e" stroke-width="4" opacity="${show(2.9, 5.9)}"/>`;
+  g += sim.rounds.map((_, j) => ktLink(z.cx, 508, z.cx, u, MB_T7[j].pb)).join('') + ktBoard(X + 485, '金額', ev, u);
+  return g + ktSay(L[4].x + L[4].w + 10, L[4].y + L[4].h / 2, String(sim.end), ktShow(u, 12.9), { s: 50 });
+}
+function s7(u) {
+  let g = head(u, '同一個棋盤，檢查的時間不一樣', '什麼時候變 0？') + ktSplit();
+  g += mbHalf(u, 0, MB_A, MB_R7L, MB_TR7L, MB_M7L, '每一次都檢查', true) + mbHalf(u, 760, MB_LATE, MB_R7R, MB_TR7R, MB_M7R, '最後才檢查', false);
+  return g + tick(390, 768, 42, ktShow(u, 13.6)) + cross(1150, 768, 38, ktShow(u, 13.6));
+}
+
+// ===================== 第 8 段：點數很大、棋盤很小 =====================
+const MB_R8 = MB_B2.rounds[0], MB_F8 = MB_R8.subs.map((v, i) => ({ to: v, a: 6.4 + i * 1.45 })); // 每扣一圈的開始時間
+const MB_P8 = [[0, '1'], [5.0, String(MB_R8.raw)], ...MB_F8.map((f) => [f.a + 0.95, String(f.to)])];
+function s8(u) {
+  const n = 2, R = MB_R8, k = 1 - ease(P(u, 1.3, 2.3)) + ease(P(u, 11, 12)), G = mbGeo(n, k, MB_BIG, { y: 350 }), go = mbTrack(u, 0, [{ a: 2.6, b: 5, from: 0, to: R.raw - 1 }]), step = 2.4 / R.r;
+  let g = head(u, `棋盤只有 ${n} 格，卻擲出 ${R.r} 點`, '點數很大、棋盤很小'), s = go.s, dx = 0, dy = 0;
+  g += mbBoard(G, MB_B2.board, { hot: R.pos - 1, hotOp: P(u, 10.3, 10.6) });
+  // 目前還留著的格子（從後面一圈一圈折回來）
+  const done = MB_F8.filter((f) => u >= f.a + 0.95).length, f = MB_F8.find((e) => u >= e.a && u < e.a + 0.95), at = R.raw - n * done; // at＝現在站的格
+  const lap0 = Math.floor((at - 1) / n) * n; // 最後一圈的第一格（從 0 算）
+  let piece = '';
+  for (let c = n; c < R.raw; c++) {
+    const inPiece = c >= lap0, gone = c >= lap0 + n || (c >= at && done === 0) ? 1 : 0, op = P(u, 2.6 + step * c - 0.2, 2.6 + step * c + 0.1);
+    if (gone) continue;
+    const cell = mbGhost(G, c, op, { n, top: f && inPiece ? 1 - P(u, f.a + 0.62, f.a + 0.75) : 1, fo: 0.9 });
+    if (inPiece) piece += cell; else g += cell;
+  }
+  if (f) { dx = -n * 130 * ease(P(u, f.a + 0.15, f.a + 0.65)); dy = 162 * ease(P(u, f.a, f.a + 0.3)) * (1 - ease(P(u, f.a + 0.6, f.a + 0.95))); }
+  g += `<g transform="translate(${ktF(dx)} ${ktF(dy)})">${piece}</g>`;
+  if (u >= MB_F8[0].a) s = at - 0.5;
+  g += mbPawnAt(G, s, u < 5 ? go.lift : 0, MB_BIG, dx, dy);
+  const bad = !f && at > n && u >= 5.2 ? at : 0; // 停在沒有的格子上
+  if (bad) g += txt(ktF(G(at - 0.5)[0]), 466, '沒有這格', { a: 'middle', s: 30, w: 1, f: '#ff9d8f' });
+  g += mbRoll(u, 0.3, 1.2, [900, 480, 80], [800, 650, 96], R.r, { lit: go.n });
+  // 右側：一次扣一圈
+  g += ktEq(1040, 262, [[String(R.from), 2.6], ['+', 2.6], [String(R.r), 2.6], ['=', 5], [String(R.raw), 5, '#ff9d8f']], u) + txt(1330, 256, `沒有第 ${R.raw} 格`, { s: 32, f: '#ff9d8f', o: ktShow(u, 5.2).toFixed(3) });
+  MB_F8.forEach((e, i) => {
+    const y = 366 + i * 92, from = e.to + n, ok = e.to <= n, t = e.a + 0.95;
+    g += txt(1040, y - 5, `扣 ${i + 1} 次`, { s: 34, f: 'var(--yellow)', o: ktShow(u, e.a).toFixed(3) }) + ktEq(1178, y, [[String(from), e.a], ['−', e.a], [String(n), e.a, 'var(--yellow)'], ['=', t], [String(e.to), t, ok ? '#8fd18a' : '#ff9d8f']], u, { s: 46, gap: 12 });
+    g += txt(1384, y - 4, ok ? '回來了！' : `沒有第 ${e.to} 格`, { s: 28, w: ok, f: ok ? '#8fd18a' : '#ff9d8f', o: ktShow(u, t + 0.1).toFixed(3) });
+  });
+  const e = ktShow(u, 11.6), T = [['t', '重複直到'], ['h', '走回棋盤裡了嗎？']];
+  g += txt(1040, 668, '不是只扣一次，要一直扣', { s: 38, o: e.toFixed(3) }) + `<g opacity="${e.toFixed(3)}"><path d="${ktBlockPath(1040, 700, ktRowW(T, 30), 56)}" fill="${KT_COL.ctrl}" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/>${ktToks(1040, 700, 56, T, 30)}</g>`;
+  return g + ktBoard(60, '位置', MB_P8, u);
+}
+
+// ===================== 第 9 段：三個空格 =====================
+function s9(u) {
+  const line = { x: 62, y: 452 }, G = mbGeo(4, 0, MB_BIG, line), blink = 0.5 + 0.5 * Math.sin(u * 6), q = u > 8.2, on = u < 0.8 ? 0 : u < 3.2 ? 1 : u < 5.6 ? 2 : u < 8 ? 3 : 0;
+  let g = head(u, '換你做：積木還缺三格', '三個空格要填什麼？');
+  [['① 什麼時候才算走回棋盤裡？', 0.7], ['② 扣掉一圈，位置變成多少？', 3.2], ['③ 這一格的錢要去哪裡找？', 5.6]].forEach(([t, a], i) => { g += txt(80, 222 + i * 50, t, { s: 36, f: on === i + 1 ? 'var(--yellow)' : 'var(--chalk)', w: on === i + 1, o: ktShow(u, a).toFixed(3) }); });
+  // 上半場：第 3 格走 3 步走過頭，折回來，再看那一格的錢
+  const go = mbTrack(u, 2, [{ a: 1, b: 2.6, from: 2, to: 5 }]), dx = -4 * 130 * ease(P(u, 3.8, 4.6)), dy = 166 * ease(P(u, 3.4, 4)) * (1 - ease(P(u, 4.9, 5.4))), mark = (x, y, s, a, b) => { const o = ktShow(u, a, b); return o > 0 ? `<g opacity="${o.toFixed(3)}"><circle cx="${ktF(x)}" cy="${ktF(y)}" r="27" fill="#14211a" stroke="#ffe39a" stroke-width="3"/>${txt(ktF(x), ktF(y + 13), s, { a: 'middle', c: 't-body', s: 36, w: 1, f: '#ffe39a' })}</g>` : ''; };
+  g += mbBoard(G, MB_Q.board, { hide: q ? undefined : '？', vop: q ? P(u, 8.4, 8.9) : 1 - P(u, 7.9, 8.2), hot: 1, hotOp: ktShow(u, 5.4, 7.9) });
+  const gh = [4, 5].map((c, j) => mbGhost(G, c, P(u, 1.3 + j * 0.53, 1.6 + j * 0.53) * (1 - P(u, 5.3, 5.5)), { n: 4, top: 1 - P(u, 4.8, 5) })).join('');
+  g += `<g transform="translate(${ktF(dx)} ${ktF(dy)})">${gh}</g>` + mark(880, 452, '①', 2.6, 3.6);
+  const ar = ktShow(u, 3.9, 5.1);
+  if (ar > 0) g += arrow(777, 618, 340, 618, '#f2c14e', ar.toFixed(3), false, ease(P(u, 3.9, 4.6))) + mark(560, 580, '②', 4.3, 5.1);
+  const home = ease(P(u, 8.3, 8.8)); // 挑戰題：棋子回到第 1 格
+  g += u < 5.4 ? mbPawnAt(G, go.s, go.lift, MB_BIG, dx, dy) : mbPawnAt(G, lerp(1.5, 0.5, home), Math.sin(home * Math.PI));
+  const [cx, cy] = G(1.5, -73), mo = ktShow(u, 5.9, 7.8);
+  if (mo > 0) g += mbCoin(cx, cy + 14 + 36 * ease(P(u, 5.9, 6.7)), 26, { spin: 0.97, op: mo }) + mark(cx + 74, cy + 50, '③', 6.4, 7.8);
+  // 下半場：挑戰題
+  MB_Q.rolls.forEach((r, i) => { const a = 8.5 + i * 0.22; if (u > a) g += mbRoll(u, a, a + 0.8, [650 + i * 80, 650, 50], [650 + i * 86, 452, 72], r, { op: P(u, a, a + 0.1) }); });
+  const c = ktShow(u, 9);
+  g += `<g opacity="${c.toFixed(3)}"><path d="M60 578 q0 -16 16 -16 h893 q16 0 16 16 v106 q0 16 -16 16 h-893 q-16 0 -16 -16 Z" fill="#1b2c24" stroke="#ff9d8f" stroke-width="3"/>` + txt(84, 618, '挑戰題', { s: 36, w: 1, f: '#ff9d8f' }) + txt(212, 618, `棋盤 ${MB_Q.board.map(ktNum).join('、')}，擲出 ${MB_Q.rolls.join('、')}，`, { s: 36 }) + txt(212, 674, '最後有多少錢？', { s: 42, w: 1, f: 'var(--yellow)' }) + '</g>';
+  g += ktBoard(60, '位置', [[0, '?']], u) + ktBoard(MB_X2, '金額', [[0, '?']], u);
+  const L = ktLayout(MB_ROWS9), say = ktShow(u, 10.4);
+  return g + ktBlocks(MB_ROWS9, { flash: (t) => (t === ['', '①', '②', '③'][on] ? blink : 0), op: ktShow(u, 0.1) }) + `<path d="${ktBlockPath(L[14].x, L[14].y, L[14].w, L[14].h)}" fill="none" stroke="#fff" stroke-width="4" opacity="${say.toFixed(3)}"/>` + ktTag(L[14].x + L[14].w + 14, L[14].y, '用「說出」回答', '#c9b3ff', say);
+}
+
+const SEGS = [
+  { len: 10, grp: "故事", name: "最後有多少錢？", scene: s1,
+    cap: "從第 1 格出發，身上 <b>0 元</b>，擲出 <b>1、2、3</b>。先猜猜看：最後有<b>多少錢</b>？" },
+  { len: 18, grp: "故事", name: "走走看", scene: s2,
+    cap: "停在哪一格，就拿到或付出那一格的錢。<b>不夠付，就變成 0 元</b>。" },
+  { len: 14, grp: "找規律", name: "走過頭怎麼辦？", scene: s3,
+    cap: "棋盤只有 5 格，走到「第 7 格」怎麼辦？<b>扣掉一圈</b>，就知道停在哪裡。" },
+  { len: 12, grp: "找規律", name: "把棋盤記進清單", scene: s4,
+    cap: "<b>清單</b>像一排有編號的抽屜。知道是第幾格，就找得到那一格的錢。" },
+  { len: 14, grp: "找規律", name: "每擲一次都做一樣的事", scene: s5,
+    cap: "擲一次骰子，就做一樣的四件事。<b>位置</b>和<b>金額</b>用變數記住。" },
+  { len: 18, grp: "變積木", name: "積木跟著動", scene: s6,
+    cap: "積木亮到哪裡，左邊就演到哪裡。看清楚：<b>哪一次才需要扣掉一圈</b>？" },
+  { len: 16, grp: "小心陷阱", name: "什麼時候變 0？", scene: s7,
+    cap: "「不夠付就變 0」要<b>每一次都檢查</b>。等到最後才檢查，答案就不一樣了。" },
+  { len: 14, grp: "小心陷阱", name: "點數很大、棋盤很小", scene: s8,
+    cap: "只有 2 格的棋盤，擲出 6 點。<b>扣一次不夠</b>，要一直扣到走回棋盤裡。" },
+  { len: 12, grp: "換你做", name: "三個空格", scene: s9,
+    cap: "三個空格要填什麼？到題目網站把積木完成，答案記得用<b>「說出」</b>。" },
+];
+
+// ===================== 工具（通常不用改）=====================
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const P = (u, a, b) => clamp((u - a) / (b - a), 0, 1);           // u 在 [a,b] 的進度 0–1
+const ease = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const lerp = (a, b, k) => a + (b - a) * k;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); } // 固定種子亂數
+function txt(x, y, s, o = {}) {
+  const a = o.a || 'start', size = o.s || 32, fill = o.f || 'var(--chalk)', op = o.o ?? 1, w = o.w ? 700 : 400, cls = o.c || 't-chalk';
+  return `<text x="${x}" y="${y}" class="${cls}" font-size="${size}" font-weight="${w}" text-anchor="${a}" fill="${fill}" opacity="${op}">${esc(s)}</text>`;
+}
+function box(x, y, w, h, stroke = 'var(--chalk)', op = 1, fill = 'none') {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="${fill}" stroke="${stroke}" stroke-width="3" opacity="${op}"/>`;
+}
+function head(u, kicker, title) {
+  const o = ease(P(u, 0, 0.8));
+  return txt(80, 90, kicker, { c: 't-body', s: 24, f: 'var(--chalk-dim)', o }) + txt(80, 150, title, { s: 50, w: 1, o });
+}
+
+let acc = 0; SEGS.forEach((s) => { s.a = acc; acc += s.len; s.b = acc; });
+window.DURATION = acc;
+window.SEGS = SEGS.map(({ len, grp, name, cap, a, b }) => ({ len, grp, name, cap, a, b }));
+const stage = document.getElementById('stage'), capEl = document.getElementById('caption');
+const segIndex = (t) => { for (let i = 0; i < SEGS.length; i++) if (t < SEGS[i].b) return i; return SEGS.length - 1; };
+window.seek = async function (t) {
+  t = clamp(Number(t) || 0, 0, window.DURATION);
+  const i = segIndex(t), s = SEGS[i];
+  const u = t - s.a;
+  // 段落切換時淡入淡出（只由 t 決定）
+  const fade = Math.min(P(u, 0, 0.35), i === SEGS.length - 1 ? 1 : 1 - P(u, s.len - 0.35, s.len));
+  stage.innerHTML = `<g opacity="${fade.toFixed(3)}">${s.scene(u)}</g>` +
+    txt(1520, 870, `${i + 1} / ${SEGS.length}・${s.grp}・${s.name}`, { a: 'end', c: 't-body', s: 18, f: 'var(--chalk-dim)' });
+  capEl.innerHTML = s.cap; // 字幕只來自本檔 SEGS（作者撰寫、只含 <b>）
+  return true;
+};
+window.ready = Promise.all([document.fonts ? document.fonts.ready.catch(() => null) : null]);
+
+// ===================== 播放器外殼（只呼叫 seek）=====================
+document.title = META.title;
+document.getElementById('title').textContent = META.title;
+document.getElementById('subtitle').textContent = META.subtitle;
+document.getElementById('note').textContent = META.note;
+stage.setAttribute('aria-label', META.ariaLabel);
+const works = document.getElementById('works');
+if (!META.works.length) document.querySelector('.works').hidden = true;
+for (const [label, desc, href] of META.works) {
+  const li = document.createElement('li'), a = document.createElement('a'), sp = document.createElement('span');
+  a.href = href; a.textContent = label; a.target = '_blank'; a.rel = 'noopener'; sp.textContent = desc;
+  li.append(a, sp); works.append(li);
+}
+const playBtn = document.getElementById('play'), scrub = document.getElementById('scrub'), timeEl = document.getElementById('time');
+scrub.max = window.DURATION;
+// 分段刻度：每段分界一條細線（段落起點／總長）；刻度只畫在 #seekMarks，不影響 range 本身
+const playerMarks = document.getElementById('seekMarks');
+SEGS.forEach((s, i) => { if (i > 0) { const d = document.createElement('i'); d.style.left = (s.a / window.DURATION * 100) + '%'; playerMarks.append(d); } });
+// 進度條列收合：預設收起；只有獨立播放（非 embed）才讀寫 localStorage 的 UI 狀態，embed 一律不碰；不可用時只留在記憶體
+const playerEmbed = document.documentElement.classList.contains('embed');
+const playerUiGet = (k) => { if (playerEmbed) return false; try { return localStorage.getItem(k) === '1'; } catch { return false; } };
+const playerUiSet = (k, v) => { if (playerEmbed) return; try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 不可用時只留在記憶體 */ } };
+let playerSeekOpen = playerUiGet('anim.ui.seek');
+const playerToggle = document.getElementById('toggleSeek'), playerSeekRow = document.getElementById('seekrow');
+function playerApplyUi() {
+  playerSeekRow.hidden = !playerSeekOpen;
+  playerToggle.setAttribute('aria-expanded', String(playerSeekOpen));
+  playerToggle.textContent = playerSeekOpen ? '進度條 ▾' : '進度條 ▸';
+}
+playerToggle.onclick = () => { playerSeekOpen = !playerSeekOpen; playerUiSet('anim.ui.seek', playerSeekOpen); playerApplyUi(); };
+playerApplyUi();
+// ===== 標註工具（手寫筆跡＋文字；以段落為單位、只存在記憶體、不送網路）=====
+// 與研習平台頁同一套操作：畫筆、文字、5 色色票、收回上一筆、清除本段標註；「標註工具 ▸／▾」可收合（預設收起，鍵 anim.ui.ink）。
+// ?embed=1 完全不啟用（研習平台自己有標註）。座標一律存 0–1 的相對位置，舞台縮放或長寬比改變時筆跡仍落在同一處。
+(() => {
+  if (document.documentElement.classList.contains('embed')) return;
+  const stageEl = document.getElementById('stage') || document.getElementById('c');
+  const ctl = document.querySelector('.controls') || document.getElementById('bar');
+  if (!stageEl || !ctl || typeof window.seek !== 'function') return;
+  const COLORS = ['#efe9d8', '#f2c14e', '#e8875b', '#7fb6d9', '#8fd18a'];
+  const ends = typeof SEGS !== 'undefined' ? SEGS.map((s) => s.b) : TIMING.map((s) => s.end);
+  const segOf = (t) => { for (let i = 0; i < ends.length; i++) if (t < ends[i]) return i; return ends.length - 1; };
+  const uiGet = () => { try { return localStorage.getItem('anim.ui.ink') === '1'; } catch { return false; } };
+  const uiSet = (v) => { try { localStorage.setItem('anim.ui.ink', v ? '1' : '0'); } catch { /* 不可用時只留在記憶體 */ } };
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const store = new Map(); // 段落索引 → [{k:'s',color,pts} | {k:'l',x,y,text,color}]（依畫下順序）
+  const items = (i) => { let a = store.get(i); if (!a) store.set(i, (a = [])); return a; };
+  let seg = 0, tool = null, penColor = COLORS[1], drawing = null, labelAt = null, open = uiGet();
+
+  // 標註層：有 .board 就掛在木框內（與 SVG 同尺寸）；沒有（如純 canvas 舞台）就掛在舞台父層並追蹤舞台矩形
+  const board = stageEl.closest('.board'), host = board || stageEl.parentElement;
+  if (!board) host.style.position = 'relative';
+  const layer = mk('div', 'annoLayer'), cv = mk('canvas'), labels = mk('div', 'annoLabels'), inp = mk('input', 'annoInput');
+  cv.setAttribute('aria-label', '標註區');
+  inp.type = 'text'; inp.maxLength = 60; inp.hidden = true; inp.placeholder = '輸入文字，按 Enter 放上；Esc 取消'; inp.setAttribute('aria-label', '文字標註');
+  layer.append(cv, labels, inp); host.append(layer);
+  const ctx = cv.getContext('2d');
+
+  // 工具列（控制列第三列）與切換鈕
+  const toggle = mk('button', '', '標註工具 ▸'), row = mk('div', 'annoRow');
+  toggle.id = 'toggleInk'; toggle.type = 'button'; toggle.setAttribute('aria-controls', 'annoTools'); toggle.setAttribute('aria-expanded', 'false');
+  row.id = 'annoTools'; row.hidden = true;
+  const penBtn = mk('button', '', '畫筆'), textBtn = mk('button', '', '文字'), sw = mk('span', 'annoSwatches'), undoBtn = mk('button', '', '收回上一筆'), clearBtn = mk('button', '', '清除本段標註');
+  for (const b of [penBtn, textBtn, undoBtn, clearBtn]) b.type = 'button';
+  penBtn.setAttribute('aria-pressed', 'false'); textBtn.setAttribute('aria-pressed', 'false');
+  const swBtns = COLORS.map((c, i) => {
+    const b = mk('button', 'annoSwatch'); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', `顏色 ${i + 1}`); b.setAttribute('aria-pressed', c === penColor ? 'true' : 'false');
+    b.onclick = () => { penColor = c; swBtns.forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); if (labelAt) { inp.style.color = c; inp.focus(); } else if (!tool) setTool('pen'); };
+    sw.append(b); return b;
+  });
+  row.append(penBtn, textBtn, sw, undoBtn, clearBtn);
+  const seekToggle = document.getElementById('toggleSeek');
+  if (seekToggle && seekToggle.parentNode === ctl) seekToggle.after(toggle); else ctl.append(toggle);
+  ctl.append(row);
+
+  function fit() {
+    if (!board) { layer.style.inset = 'auto'; Object.assign(layer.style, { left: stageEl.offsetLeft + 'px', top: stageEl.offsetTop + 'px', width: stageEl.offsetWidth + 'px', height: stageEl.offsetHeight + 'px' }); }
+    const w = layer.clientWidth, h = layer.clientHeight, d = window.devicePixelRatio || 1;
+    layer.style.setProperty('--u', (w / 1600) + 'px');
+    cv.width = Math.max(1, Math.round(w * d)); cv.height = Math.max(1, Math.round(h * d));
+    redraw();
+  }
+  function strokePath(s) {
+    const p = s.pts, W = cv.width, H = cv.height, d = W / (layer.clientWidth || W);
+    if (p.length < 4) return;
+    ctx.strokeStyle = s.color; ctx.lineWidth = Math.max(2 * d, 5 * W / 1600); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(p[0] * W, p[1] * H);
+    for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i] * W, p[i + 1] * H);
+    ctx.stroke();
+  }
+  function redraw() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    for (const it of items(seg)) if (it.k === 's') strokePath(it);
+    if (drawing && drawing.seg === seg) strokePath(drawing);
+  }
+  function renderLabels() {
+    labels.replaceChildren(...items(seg).filter((i) => i.k === 'l').map((l) => {
+      const d = mk('div', 'annoLabel', l.text);
+      d.style.left = (l.x * 100) + '%'; d.style.top = (l.y * 100) + '%'; d.style.color = l.color; d.style.borderColor = l.color;
+      return d;
+    }));
+  }
+  function setTool(t) {
+    tool = t;
+    penBtn.setAttribute('aria-pressed', t === 'pen' ? 'true' : 'false');
+    textBtn.setAttribute('aria-pressed', t === 'text' ? 'true' : 'false');
+    cv.classList.toggle('on', !!t); cv.classList.toggle('text-mode', t === 'text');
+    if (t !== 'text') closeInput();
+  }
+  function openInput(x, y) {
+    labelAt = { x, y, seg };
+    inp.value = ''; inp.style.left = (Math.min(x, 0.62) * 100) + '%'; inp.style.top = (Math.max(0.05, Math.min(y, 0.95)) * 100) + '%'; inp.style.color = penColor;
+    inp.hidden = false; requestAnimationFrame(() => inp.focus());
+  }
+  function closeInput() { inp.hidden = true; labelAt = null; }
+  function norm(e) {
+    const r = cv.getBoundingClientRect();
+    return [Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 10000) / 10000, Math.round(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 10000) / 10000];
+  }
+  function endStroke() {
+    if (!drawing) return;
+    const s = drawing; drawing = null;
+    if (s.pts.length === 2) s.pts.push(s.pts[0] + 1 / 1600, s.pts[1] + 1 / 900); // 點一下也留下一個點
+    items(s.seg).push(s);
+    if (s.seg === seg) redraw();
+  }
+  cv.addEventListener('pointerdown', (e) => {
+    if (!tool) return;
+    e.preventDefault();
+    const [x, y] = norm(e);
+    if (tool === 'text') { openInput(x, y); return; }
+    cv.setPointerCapture(e.pointerId);
+    drawing = { k: 's', seg, color: penColor, pts: [x, y] };
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    const [x, y] = norm(e), p = drawing.pts, r = cv.getBoundingClientRect();
+    if (Math.hypot((x - p[p.length - 2]) * r.width, (y - p[p.length - 1]) * r.height) < 3 || p.length >= 800) return;
+    p.push(x, y); redraw();
+  });
+  cv.addEventListener('pointerup', endStroke);
+  cv.addEventListener('pointercancel', endStroke);
+  cv.addEventListener('click', (e) => e.stopPropagation()); // 全螢幕「點畫面播放／暫停」不被標註動作觸發
+  // 文字輸入：所有按鍵都不往上送，空白鍵、方向鍵、F 不會觸發播放器快捷鍵
+  inp.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      const text = inp.value.trim();
+      if (text && labelAt) { items(labelAt.seg).push({ k: 'l', x: labelAt.x, y: labelAt.y, text, color: penColor }); if (labelAt.seg === seg) renderLabels(); }
+      closeInput();
+    } else if (e.key === 'Escape') closeInput();
+  });
+  inp.addEventListener('keyup', (e) => e.stopPropagation());
+  inp.addEventListener('blur', (e) => { if (e.relatedTarget && row.contains(e.relatedTarget)) return; closeInput(); }); // 點色票／按鈕時保留輸入，點別處就取消
+  penBtn.onclick = () => setTool(tool === 'pen' ? null : 'pen');
+  textBtn.onclick = () => setTool(tool === 'text' ? null : 'text');
+  undoBtn.onclick = () => { if (items(seg).pop()) { redraw(); renderLabels(); } };
+  clearBtn.onclick = () => { if (items(seg).length && confirm('清除本段所有筆跡與文字標註？')) { items(seg).length = 0; redraw(); renderLabels(); } };
+  function applyUi() {
+    row.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? '標註工具 ▾' : '標註工具 ▸';
+    if (!open) setTool(null);
+  }
+  toggle.onclick = () => { open = !open; uiSet(open); applyUi(); };
+  // 全螢幕下不放工具列；進入全螢幕時關閉畫筆，筆跡仍顯示（標註層在全螢幕元素內）
+  document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) setTool(null); });
+  // 換段時顯示該段的標註：包住 seek，不改變 seek 的畫面與回傳值
+  const baseSeek = window.seek;
+  window.seek = async function (t) {
+    const r = await baseSeek.call(this, t);
+    const i = segOf(Number(t) || 0);
+    if (i !== seg) { seg = i; closeInput(); redraw(); renderLabels(); }
+    return r;
+  };
+  new ResizeObserver(fit).observe(board || stageEl);
+  applyUi(); fit();
+})();
+let cur = 0, playing = false, last = 0;
+const chap = document.getElementById('chapters');
+const btns = SEGS.map((s, i) => {
+  const li = document.createElement('li'), b = document.createElement('button');
+  b.type = 'button'; b.textContent = `${i + 1}・${s.name}`; b.onclick = () => { playerPause(); playerShow(s.a); };
+  li.append(b); chap.append(li); return b;
+});
+function playerShow(t) {
+  cur = clamp(t, 0, window.DURATION); scrub.value = cur;
+  timeEl.textContent = `${cur.toFixed(1)} / ${window.DURATION.toFixed(1)}`;
+  window.seek(cur);
+  const i = segIndex(cur); btns.forEach((b, j) => b.setAttribute('aria-current', j === i ? 'true' : 'false'));
+}
+function playerTick(now) { if (!playing) return; cur += (now - last) / 1000; last = now; if (cur >= window.DURATION) { cur = window.DURATION; playerPause(); } playerShow(cur); if (playing) requestAnimationFrame(playerTick); }
+function playerPlay() { if (cur >= window.DURATION - 0.05) cur = 0; playing = true; playBtn.textContent = '暫停'; last = performance.now(); requestAnimationFrame(playerTick); }
+function playerPause() { playing = false; playBtn.textContent = '播放'; }
+playBtn.onclick = () => (playing ? playerPause() : playerPlay());
+scrub.oninput = () => { playerPause(); playerShow(Number(scrub.value)); };
+document.getElementById('prev').onclick = () => { playerPause(); playerShow(SEGS[segIndex(cur - 0.6)].a); };
+document.getElementById('next').onclick = () => { playerPause(); const i = segIndex(cur) + 1; playerShow(i < SEGS.length ? SEGS[i].a : window.DURATION); };
+document.getElementById('fs').onclick = () => { const th = document.getElementById('theater'); document.fullscreenElement ? document.exitFullscreen() : th.requestFullscreen?.(); };
+addEventListener('keydown', (e) => {
+  if (document.documentElement.classList.contains('embed')) return;
+  if (e.target.closest('input,button')) return;
+  if (e.key === ' ') { e.preventDefault(); playing ? playerPause() : playerPlay(); }
+  else if (e.key === 'ArrowRight') document.getElementById('next').click();
+  else if (e.key === 'ArrowLeft') document.getElementById('prev').click();
+  else if (e.key === 'f' || e.key === 'F') document.getElementById('fs').click();
+});
+window.ready.then(() => playerShow(cur));
+// 研習平台嵌入契約（postMessage 握手，鍵名 ptt 為相容用）：被嵌入時才啟用
+addEventListener('message', (e) => {
+  if (e.source !== window.parent || window.parent === window) return;
+  const m = e.data;
+  if (!m || m.ptt !== 1 || m.type !== 'seek' || typeof m.t !== 'number' || !Number.isFinite(m.t)) return;
+  window.seek(m.t);
+});
+if (window.parent !== window) window.ready.then(() => parent.postMessage({ ptt: 1, type: 'ready', duration: window.DURATION }, '*'));
+</script>
+<!-- 字型預載 開始 -->
+<script>if(document.fonts)for(const w of [700,400])for(const f of ['LXGW WenKai TC','Noto Sans TC'])document.fonts.load(w+' 40px "'+f+'"',"0123456789→−①②③④▸▾　、。「」・一三上下不並中了事二亮什付以件任伸但位住佔作你來個倒候做停像元先入內全兩公具再出分切列別到制則前剛剩動區卻去取只可台右吃合同名向和哪問啟單嗎器四回固圈圍圓在場填外多夠大太套好如子字存學它完定容富寫寬寸對小少就尺屜層屬嵌工左已常幕平幾序度延建往待很律後得從心怎性憶應成或截戰所手才扣找把抽拇拿持指按挑捲掉排掛控換播擊擲攔收改放故教整數文新方明是時景暫最會有木本板果架查格框案條棋楚標樣檢欠次步段每決沒沿消清減演為照版猜獨用由界留畫當疊發白的盤目直看知短研種積空窗立站章第筆等答算節粗級素細給維網線編縮缺置翁習自至與舞色若落著蓋處號螢行被裡複要規視計討記設註詢該說請論讀變走起超跟跡跳身軌軸輸轉辦退透這通進過道還邊那部都重金錢鍵開間閱阱除陷需面頁順預頭題額顏類餘驟骨骰體高麼黃黑點齊！（）＋，／：；＝？｜").catch(()=>null)</script>
+<!-- 字型預載 結束 -->
+</html>

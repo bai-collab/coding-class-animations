@@ -1,0 +1,1184 @@
+<!doctype html>
+<html lang="zh-Hant">
+<script>if(/[?&]embed=1\b/.test(location.search))document.documentElement.classList.add('embed')</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>電影院找座位：有幾種坐法？</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+/* repo 轉教學動畫網頁｜通用骨架（黑板舞台）。新動畫只改「設定區」與「場景區」。 */
+:root{
+  --board:#23392f; --board-deep:#1a2b23; --frame:#6e4c31;
+  --chalk:#efe9d8; --chalk-dim:#a9b3a6;
+  --yellow:#f2c14e; --orange:#e8875b; --blue:#7fb6d9; --green:#8fd18a; --red:#e66a5c;
+  --font-chalk:"LXGW WenKai TC","Kaiti TC","DFKai-SB","BiauKai",serif;
+  --font-body:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;
+  color-scheme:dark;
+}
+html,body{background:var(--board-deep);color:var(--chalk)}
+body{margin:0;font-family:var(--font-body)}
+/* ===== 播放器版面公版（研習平台頁同一套規則）=====
+   1) 播放區 .player（標題列＋舞台＋字幕＋控制列）剛好佔一個視窗高；章節、延伸閱讀、出處在下方，往下捲才看到。
+   2) 舞台吃「扣掉標題列、字幕、控制列後的剩餘空間」：.stage-area 是容器查詢容器，.board 用 cqw／cqh 算出 16:9 最大尺寸並置中；
+      木框寬度只用 --bw 變數計入（SVG 本身維持 16:9），不得再用固定像素去扣高度。
+   3) 進度條列可收合（#toggleSeek），預設收起；收起時舞台自動變大。字幕至少預留兩行，段落切換時舞台不跳動。    4) 標註工具（手寫筆跡＋文字，.annoLayer 掛在 .board 內）：「標註工具 ▸／▾」（#toggleInk）收合一列工具列，預設收起；標註以段落為單位、只存在記憶體；?embed=1 不啟用。 */
+.wrap{max-width:1600px;margin:0 auto;padding-inline:16px;padding-bottom:28px;display:flex;flex-direction:column;gap:14px}
+.player{box-sizing:border-box;height:100vh;height:100dvh;padding-block:12px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.player>header,.player>.controls{flex:none}
+.theater{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:10px;align-items:center}
+.theater .caption{align-self:stretch;flex:none}
+.stage-area{flex:1 1 0;min-height:0;align-self:stretch;display:flex;align-items:center;justify-content:center;container-type:size}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 16px}
+h1{font-family:var(--font-chalk);font-weight:700;font-size:clamp(1.3rem,2.6vw,1.9rem);margin:0}
+.sub{color:var(--chalk-dim);font-size:.95rem;margin:0}
+.board{--bw:14px;box-sizing:border-box;border:var(--bw) solid var(--frame);border-radius:6px;background:var(--board);box-shadow:inset 0 0 60px rgba(0,0,0,.45);flex:none;max-width:100%;
+  width:100%;width:min(100cqw, calc((100cqh - 2 * var(--bw)) * 16 / 9 + 2 * var(--bw)))}
+/* 全螢幕：theater 本身就是全螢幕元素，沿用同一套規則（舞台吃剩餘空間、字幕預留兩行；字幕字級與行高用 vh／vw） */
+.theater:fullscreen{background:var(--board-deep);gap:1.5vh;padding:2vh 2vw;box-sizing:border-box}
+.theater:fullscreen .caption{text-align:center;font-size:min(2.4vw,3.2vh);line-height:1.4;min-height:2.8em;max-width:100%}
+@media (max-width:640px){.board{--bw:8px}}
+/* 內嵌（?embed=1）：只留舞台與字幕，尺寸全用 vh，播放由外層 postMessage 控制（版面公版不套用） */
+html.embed body{padding:0;overflow:hidden}
+html.embed header,html.embed .controls,html.embed .chapters,html.embed .works,html.embed .note{display:none}
+html.embed .wrap{max-width:none;gap:0;padding:0}
+html.embed .player,html.embed .stage-area{display:contents}
+html.embed .stage-area{container-type:normal}
+html.embed .theater{flex:none;gap:1vh}
+html.embed .board{width:min(100%, calc(89vh * 16 / 9));border-width:1.4vh}
+html.embed .caption{font-size:2.6vh;line-height:1.4;min-height:3.8vh;text-align:center;padding:0 1vh;margin:0}
+.board svg{display:block;width:100%;height:auto;aspect-ratio:16/9}
+.caption{font-family:var(--font-chalk);text-align:center;font-size:clamp(1.05rem,2.2vw,1.45rem);line-height:1.5;min-height:3em;margin:0}
+.caption b{color:var(--yellow);font-weight:700}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+#fs{margin-left:auto}
+button{font:inherit;font-size:.95rem;color:var(--chalk);background:transparent;border:1.5px solid var(--chalk-dim);border-radius:999px;padding:.4em 1em;cursor:pointer}
+button:hover{border-color:var(--yellow);color:var(--yellow)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+#play{min-width:5.5em;border-color:var(--yellow);color:var(--yellow)}
+#toggleSeek[aria-expanded="true"]{border-color:var(--yellow);color:var(--yellow)}
+/* 進度條列：獨佔 .controls 的第二列；黃色 6px 粗軌道畫在 #seekMarks（細線＝段落分界），上面疊透明的 range 與 16px 圓拇指 */
+.seekrow{display:flex;flex:1 0 100%;align-items:center;gap:12px}
+.seekrow[hidden]{display:none}
+#seekWrap{position:relative;flex:1 1 200px;min-width:120px;height:20px}
+#scrub{position:relative;z-index:1;-webkit-appearance:none;appearance:none;display:block;width:100%;height:20px;padding:0;margin:0;border:0;border-radius:0;background:transparent;cursor:pointer}
+#scrub::-webkit-slider-runnable-track{height:6px;background:transparent}
+#scrub::-moz-range-track{height:6px;border:0;background:transparent}
+#scrub::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:16px;height:16px;margin-top:-5px;border:2px solid var(--board-deep);border-radius:50%;background:var(--yellow)}
+#scrub::-moz-range-thumb{box-sizing:border-box;width:16px;height:16px;border:2px solid var(--board-deep);border-radius:50%;background:var(--yellow)}
+#seekMarks{position:absolute;left:8px;right:8px;top:7px;height:6px;border-radius:3px;overflow:hidden;background:var(--yellow);pointer-events:none}
+#seekMarks i{position:absolute;top:0;bottom:0;width:1px;background:var(--board-deep)}
+#time{flex:none;width:8.5em;text-align:right;font-variant-numeric:tabular-nums;color:var(--chalk-dim);font-size:.85rem}
+/* 標註工具（手寫筆跡＋文字）：標註層蓋在舞台上，平常 pointer-events:none，只有畫筆／文字啟用時才攔截；?embed=1 不建立 */
+.board{position:relative}
+.annoLayer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2;--u:1px}
+.annoLayer canvas{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;background:none;border-radius:0;aspect-ratio:auto;box-shadow:none}
+.annoLayer canvas.on{pointer-events:auto;touch-action:none;cursor:crosshair}
+.annoLayer canvas.on.text-mode{cursor:text}
+.annoLabels{position:absolute;inset:0;pointer-events:none}
+.annoLabel{position:absolute;transform:translateY(-50%);font-family:var(--font-chalk,serif);font-size:calc(34 * var(--u));font-weight:700;line-height:1.25;padding:calc(4 * var(--u)) calc(14 * var(--u));background:rgba(26,43,35,.82);border:calc(2 * var(--u)) solid;border-radius:calc(10 * var(--u));white-space:pre-wrap;max-width:56%;word-break:break-word}
+.annoInput{position:absolute;transform:translateY(-50%);box-sizing:border-box;width:max(180px,32%);max-width:92%;font-family:var(--font-chalk,serif);font-size:max(16px,calc(30 * var(--u)));font-weight:700;pointer-events:auto;background:rgba(26,43,35,.95);border:2px dashed var(--yellow,#f2c14e);color:var(--chalk,#efe9d8)}
+.annoInput[hidden]{display:none}
+#toggleInk[aria-expanded="true"]{border-color:var(--yellow,#f2c14e);color:var(--yellow,#f2c14e)}
+/* 工具列：獨佔 .controls 的一整列 */
+.annoRow{display:flex;flex:1 0 100%;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.annoRow[hidden]{display:none}
+.annoSwatches{display:inline-flex;align-items:center;gap:8px}
+.annoSwatch{width:26px;height:26px;border-radius:50%;padding:0;border:2px solid transparent}
+.annoSwatch[aria-pressed="true"]{border-color:#fff;outline:2px solid var(--board-deep,var(--bg,#1a2b23))}
+.annoRow button[aria-pressed="true"]:not(.annoSwatch){border-color:var(--yellow,#f2c14e);color:var(--board-deep,#1a2b23);background:var(--yellow,#f2c14e)}
+.chapters{display:flex;flex-wrap:wrap;gap:6px;padding:0;margin:0;list-style:none}
+.chapters button{font-size:.85rem;padding:.25em .8em;border-color:rgba(239,233,216,.25);color:var(--chalk-dim)}
+.chapters button[aria-current="true"]{border-color:var(--yellow);color:var(--yellow)}
+.note{color:var(--chalk-dim);font-size:.85rem;margin:0}
+.works h2{font-family:var(--font-chalk);font-size:1.15rem;margin:0 0 6px;color:var(--yellow)}
+.works ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px 16px}
+.works a{color:var(--chalk);text-underline-offset:3px}
+.works span{display:block;color:var(--chalk-dim);font-size:.85rem}
+/* 顏色由 txt() 的 fill 屬性決定；CSS 類別若寫 fill 會蓋掉它，所以預設色只給沒寫 fill 的文字（0.4.5） */
+.t-chalk{font-family:var(--font-chalk)}
+.t-body{font-family:var(--font-body)}
+.t-chalk:not([fill]),.t-body:not([fill]){fill:var(--chalk)}
+</style>
+
+<div class="wrap">
+  <section class="player" aria-label="動畫播放器">
+    <header>
+      <h1 id="title"></h1>
+      <p class="sub" id="subtitle"></p>
+    </header>
+    <div class="theater" id="theater">
+      <div class="stage-area"><div class="board"><svg id="stage" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" role="img"></svg></div></div>
+      <p class="caption" id="caption" aria-live="polite"></p>
+    </div>
+    <div class="controls">
+      <button id="prev" type="button">上一段</button>
+      <button id="play" type="button">播放</button>
+      <button id="next" type="button">下一段</button>
+      <button id="toggleSeek" type="button" aria-expanded="false" aria-controls="seekrow">進度條 ▸</button>
+      <button id="fs" type="button">全螢幕</button>
+      <div class="seekrow" id="seekrow" hidden>
+        <div id="seekWrap">
+          <input id="scrub" type="range" min="0" max="1" step="0.05" value="0" aria-label="時間軸">
+          <div id="seekMarks" aria-hidden="true"></div>
+        </div>
+        <span id="time"></span>
+      </div>
+    </div>
+  </section>
+  <ul class="chapters" id="chapters"></ul>
+  <section class="works" aria-labelledby="works-h"><h2 id="works-h">延伸閱讀</h2><ul id="works"></ul></section>
+  <p class="note" id="note"></p>
+</div>
+
+<script>
+'use strict';
+// ===================== 設定區（段落與字幕由 timing.json 注入）=====================
+// ===== 教學動畫共用圖形（不得與範本播放器或工具重名）=====
+const C = { yellow: 'var(--yellow)', blue: 'var(--blue)', green: 'var(--green)', red: 'var(--red)', orange: 'var(--orange)', purple: '#b9a3e3', chalk: 'var(--chalk)', dim: 'var(--chalk-dim)', deep: 'var(--board-deep)' };
+function arrow(x1, y1, x2, y2, color = C.dim, op = 1, both = false, k = 1, dash = '') {
+  const ex = lerp(x1, x2, k), ey = lerp(y1, y2, k);
+  const ang = Math.atan2(y2 - y1, x2 - x1), h = 16;
+  const head = (x, y, a) => `<polygon points="${x},${y} ${x - h * Math.cos(a - 0.45)},${y - h * Math.sin(a - 0.45)} ${x - h * Math.cos(a + 0.45)},${y - h * Math.sin(a + 0.45)}" fill="${color}"/>`;
+  let g = `<g opacity="${op}"><line x1="${x1}" y1="${y1}" x2="${ex}" y2="${ey}" stroke="${color}" stroke-width="4" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+  if (k >= 0.99) { g += head(x2, y2, ang); if (both) g += head(x1, y1, ang + Math.PI); }
+  return g + '</g>';
+}
+// 曲線箭頭：二次貝茲，k 為繪製進度（以 dasharray 截斷）
+function curve(x1, y1, cx, cy, x2, y2, color = C.dim, op = 1, k = 1, label = '', lx = 0, ly = 0) {
+  const len = 1400;
+  let g = `<g opacity="${op}"><path d="M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="4" stroke-dasharray="10 9" pathLength="${len}" style="stroke-dashoffset:0"/>`;
+  if (k < 0.99) g = `<g opacity="${op}"><path d="M${x1} ${y1} Q${cx} ${cy} ${x2} ${y2}" fill="none" stroke="${color}" stroke-width="4" pathLength="${len}" stroke-dasharray="${(len * k).toFixed(1)} ${len}"/>`;
+  else {
+    const a = Math.atan2(y2 - cy, x2 - cx), h = 16;
+    g += `<polygon points="${x2},${y2} ${x2 - h * Math.cos(a - 0.45)},${y2 - h * Math.sin(a - 0.45)} ${x2 - h * Math.cos(a + 0.45)},${y2 - h * Math.sin(a + 0.45)}" fill="${color}"/>`;
+  }
+  if (label) g += txt(lx, ly, label, { c: 't-body', s: 24, f: color, o: k >= 0.99 ? 1 : 0 });
+  return g + '</g>';
+}
+function hframe(x, y, w, h, op, label = '', color = C.yellow, glow = 0, size = 32) {
+  return `<g opacity="${op}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="26" fill="rgba(242,193,78,${0.04 + 0.08 * glow})" stroke="${color}" stroke-width="${4 + 2 * glow}" stroke-dasharray="16 12"/>` +
+    (label ? txt(x + 26, y + 44, label, { s: size, w: 1, f: color }) : '') + '</g>';
+}
+function card(x, y, W, h, op, lines, color = C.chalk) {
+  // lines: [[文字, 字級, 顏色, 粗體, 字型類別, 置中]]，依序往下排
+  let g = `<g opacity="${op}">${box(x, y, W, h, color, 1, C.deep)}`;
+  let yy = y + 14;
+  for (const [s, size = 28, f = C.chalk, bold = false, c = 't-chalk', cx = false] of lines) {
+    yy += size * 1.25;
+    g += txt(cx ? x + W / 2 : x + 24, yy, s, { s: size, f, w: bold, c, a: cx ? 'middle' : 'start' });
+    yy += size * 0.3;
+  }
+  return g + '</g>';
+}
+function ccard(x, y, w, h, op, title, sub, color = C.chalk, tsize = 32, ssize = 24) {
+  return `<g opacity="${op}">${box(x, y, w, h, color, 1, C.deep)}` +
+    txt(x + w / 2, y + h / 2 + (sub ? -6 : tsize * 0.35), title, { a: 'middle', s: tsize, w: 1, f: color }) +
+    (sub ? txt(x + w / 2, y + h / 2 + ssize + 8, sub, { a: 'middle', c: 't-body', s: ssize, f: C.dim }) : '') + '</g>';
+}
+function chip(x, y, w, label, op, color = C.chalk, size = 26, h = 58) {
+  return `<g opacity="${op}">${box(x, y, w, h, color, 1, C.deep)}${txt(x + w / 2, y + h / 2 + size * 0.36, label, { a: 'middle', s: size, f: color })}</g>`;
+}
+function tick(x, y, s, op, color = C.green) {
+  return `<path d="M${x - s} ${y} L${x - s / 3} ${y + s * 0.7} L${x + s} ${y - s * 0.8}" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`;
+}
+function cross(x, y, s, op, color = C.red) {
+  return `<g opacity="${op}" stroke="${color}" stroke-width="12" stroke-linecap="round"><line x1="${x - s}" y1="${y - s}" x2="${x + s}" y2="${y + s}"/><line x1="${x + s}" y1="${y - s}" x2="${x - s}" y2="${y + s}"/></g>`;
+}
+function dot(x, y, r, color, op = 1) { return `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" opacity="${op}"/>`; }
+function underline(x1, x2, y, k, color = C.yellow, op = 1) { return `<line x1="${x1}" y1="${y}" x2="${lerp(x1, x2, k)}" y2="${y}" stroke="${color}" stroke-width="4" opacity="${op}"/>`; }
+// 依進度逐一出現：第 i 個元素在 t0 + i*step 開始、花 dur 秒
+const stagger = (u, t0, i, step = 0.6, dur = 0.7) => ease(P(u, t0 + i * step, t0 + i * step + dur));
+
+// ===================== 程式課動畫共用元件（kt／KT_ 開頭）使用說明 =====================
+// 場景作者只要看這一段。你只寫 <動畫資料夾>/scenes.js（META、s1(u)…sN(u)）與 timing.json，然後執行：
+//   node projects/coding-class-animations/_shared/build.mjs <動畫資料夾>
+// 規則：畫面只由段內時間 u 決定；舞台 1600×900，文字放在 x 60–1540、y 850 以上；字不小於 22；kt 開頭的名字留給本檔。
+// 可以直接用的範本工具：txt(x,y,字,{s字級,f顏色,a對齊,w粗體,c:'t-body'黑體,o透明度})、head(u,小標,大標)、box、P(u,a,b)、ease、lerp、clamp、
+//   arrow(x1,y1,x2,y2,顏色,透明度,雙向,進度)、tick(x,y,大小,透明度)、cross(同 tick)。這些只能在函式裡用；
+//   檔案最上層的 const 只能呼叫：ktTrace ktFind ktAt ktLayout ktTokX ktRowW ktTw ktNum ktF ktBoardW ktEqW ktCellX ktStepsBox。
+// 列號、格號一律從 0 算（畫面上的編號才從 1 開始）。大片底圖用 <path> 畫、不用 <rect>，人走過去才不會被檢查判成「跨框」。
+//
+// 【數字與時間】
+//   ktF(n) 座標取一位小數　ktNum(n) 給人看的數字（負號用 −）　ktTw(字串, 字級) 估計字寬（寧可多估）
+//   ktShow(u, a, b?) 透明度：a 秒淡入（0.5 秒）、b 秒淡出（0.4 秒）；省略 b 就一直留著
+// 【提示與版面】
+//   ktHint(x, y, op) 「先猜，再看」＋暫停符號，約寬 310、高 72，y 是圓心
+//   ktRewind(u, a, b, x=470, y=232) a 到 b 秒顯示「從頭再走一次」　ktSplit() 左右對照的中央虛線（x=800）
+// 【計分牌】ev＝[[時間, 文字], …]，時間到就翻牌；第一筆時間寫 0＝一開始就有；名稱最多 4 字、數值最多 5 字元
+//   ktBoard(x, 名稱, ev, u, {w 寬, y=716, hold=0.8 亮多久, op, tf}) 高 112　ktBoardW(名稱, ev) 自動寬度，用來算下一塊的 x
+//   ktLink(x1, y1, x2, u, t, hold=0.35, y2=711) 數字在 t 秒改變時，從場景連到牌子的短線
+//   例：const EV=[[0,'0'],[2.5,'10']];  g += ktBoard(60,'總分',EV,u) + ktLink(300,600,200,u,2.5);
+// 【人】身高 100（頭頂到腳底），(x, foot)＝兩腳中間的地面；手臂長度固定
+//   ktMan(x, foot, stride=0, {k 縮放, shirt, sleeve, pants, hair 顏色, arms:'up'|'hold'|'point', dir:-1 指左邊, face:'happy'|'think'|'sad', op})
+//   走路：stride 給一直變大的數（走過的距離/16），站著給 0。手的位置（乘 k）：up (x±25, foot−79)、hold (x, foot−38)、point (x+39·dir, foot−62)
+// 【清單】一排格子，(x, y)＝第一格左上角，編號寫在格子上方（往上佔 36；name 在上方時佔 80）
+//   ktCells(x, y, vals, {name, nameAt:'left'|'top', w=72, h=64, gap=8, hot 醒目, dim 變暗（都可給一個格號、陣列或 true）,
+//     count 已放入幾格（可為小數）, ptr 指標位置（可為小數）, ptrLabel 指標下的字, start=1 起始編號, op})
+//   ktCellX(x, i, o) 第 i 格的中心 x（i 可為小數；o 要和 ktCells 用同一份）
+// 【積木】一列＝{ c:顏色名, ind:縮排, t:[內容…] 或一句字串, kind:'hat'|'c'|'else'|'fold' }，kind 省略＝普通積木
+//   顏色名見 KT_COL：event 事件、sense 偵測、data 變數、list 清單、ctrl 控制、op 運算、look 外觀、motion 動作、my 函式
+//   kind 'c'＝C 形（重複、重複直到、如果），內容是後面縮排多 1 的列，自動收底；'else' 縮排和它的 'c' 相同；'fold'＝收合的一段，只寫一句白話
+//   內容：['t',文字] ['f']旗子 ['d',變數選單] ['l',清單選單] ['o',白橢圓] ['v',變數] ['s',詢問的答案] ['h',六角條件] ['w',白話橢圓] ['b','①']空格橢圓 ['x','①']空格六角
+//   例：const ROWS = [
+//     { c:'event', kind:'hat', t:[['t','當'],['f'],['t','被點擊']] },
+//     { c:'ctrl', kind:'c', t:[['t','重複'],['o','10'],['t','次']] },
+//     { c:'ctrl', ind:1, kind:'c', t:[['t','如果'],['h','分數 > 60'],['t','那麼']] },
+//     { c:'data', ind:2, t:[['t','變數'],['d','及格'],['t','改變'],['o','1']] },
+//     { c:'ctrl', ind:1, kind:'else', t:'否則' },
+//     { c:'list', ind:2, kind:'fold', t:'記下要補考的人' },
+//     { c:'look', t:[['t','說出'],['v','及格']] } ];
+//   ktBlocks(ROWS, {x=1034, y=200, h=640 可用高度, right=1540 右界, active 執行中的列（-1＝全亮）, skip:[變暗的列], flash:(標號)=>0到1 空格閃動, op})
+//     最多 16 列、4 層縮排；列高自動 32–37；太高、太寬、縮排寫錯會直接丟出說明。執行中的列左邊有 ▶（往左佔 26）
+//   ktLayout(ROWS, o) 每列 {x, y, w, h, inside:[裡面的列號]}；條件不成立時寫 skip: L[那一列].inside，把跳過的內容變暗
+//   ktTokX(ROWS, o, i, k) 第 i 列第 k 個內容的中心 x（o 都要和 ktBlocks 同一份）
+//   ktTag(x, y, 字, 顏色, op) 積木右邊的小結果，高 35　ktSay(x, y, 字, op, {dir:'left'|'right'|'down', s=48}) 對話泡泡；(x, y)＝尖角的位置，字長自動加寬、縮小
+//   ktRowW(內容, 字級=22) 一列的寬度；ktToks、ktBlockPath 是畫單獨一塊積木用的零件：
+//     `<path d="${ktBlockPath(x,y,ktRowW(T,28),50)}" fill="${KT_COL.ctrl}"/>` + ktToks(x,y,50,T,28)
+// 【執行軌跡】先排好積木什麼時候執行哪一列，左側場景的時間再從軌跡查出來，兩邊就不會對不上
+//   ktTrace([[列號, 秒數, {額外資料}?], …], 起始時間=0) → [{row, a 開始, b 結束, …額外}]
+//   ktAt(軌跡, u) 目前這一步（還沒開始或已結束＝undefined）　ktFind(軌跡, (e)=>條件) 第一個符合的步驟
+//   例：const TR = ktTrace([[0,0.5],[1,0.5,{j:0}],[3,1.2,{j:0,got:5}]], 0.6);
+//       const now = ktAt(TR,u), L = ktLayout(ROWS);  g += ktBlocks(ROWS, { active: now ? now.row : -1 });
+//       if (now && now.got) g += ktTag(L[now.row].x+L[now.row].w+14, L[now.row].y, `得到 ${now.got}`, '#8fd3f0', P(u,now.a,now.a+0.15));
+// 【步驟框】items＝[[標題, 結果字], …]，3–4 個；on＝亮哪一個（-1＝全部一樣）
+//   ktSteps(u, items, on, {x=1030, y=232, w=440, h=106, gap=18, t0=0.5 開始出現, dim:[更暗的]})　ktStepsBox(個數, 同一份 o) → {x,y,w,h}
+//   ktLoopArrow(k, box, label) 框外的迴圈箭頭（k 是 0–1 的進度），label 寫在下方，如「重複 4 次」；往右佔 45、往上 30、往下 100
+// 【算式】parts＝[[文字, 出現時間, 顏色?], …]，由左到右自動排開
+//   ktEq(x, y, parts, u, {s=58, gap=16, a:'start'|'middle', op})　ktEqW(parts, o) 總寬
+// ===================== 使用說明結束 =====================
+
+const KT_BY = 716, KT_BH = 112;
+const KT_COL = { event: '#FFBF00', sense: '#5CB1D6', data: '#FF8C1A', list: '#FF661A', ctrl: '#FFAB19', op: '#40BF4A', look: '#9966FF', motion: '#4C97FF', my: '#FF6680' };
+const KT_IND = 20, KT_Z = 22, KT_RH = [[37, 14], [36, 14], [35, 14], [34, 14], [33, 14], [32, 14], [32, 12], [32, 10]]; // 縮排、積木字級、[列高, C 形底腳高] 由大到小試到放得下
+
+// ---------- 數字與時間 ----------
+const ktF = (n) => Number(n).toFixed(1);
+const ktNum = (n) => (n < 0 ? '−' + Math.abs(n) : String(n)); // 負號用 U+2212
+const ktShow = (u, a, b) => ease(P(u, a, a + 0.5)) * (b === undefined ? 1 : 1 - ease(P(u, b, b + 0.4)));
+// 字寬比例取 LXGW WenKai TC 與 Noto Sans TC 粗體實測的較大者
+const ktCw = (c) => (/[0-9+\-−=<>?"_]/.test(c) ? 0.6 : c === ' ' ? 0.35 : /[ijlI.,:;!|'()[\]/]/.test(c) ? 0.4 : /[frt]/.test(c) ? 0.45 : /[MWmw%]/.test(c) ? 0.97 : /[A-Z]/.test(c) ? 0.77 : /[a-z]/.test(c) ? 0.65 : 1);
+const ktTw = (s, z) => [...String(s)].reduce((a, c) => a + ktCw(c), 0) * z;
+const ktFit = (s, max, w) => Math.max(22, Math.min(max, Math.floor(w / Math.max(ktTw(s, 1), 0.1)))); // 放得進 w 的字級，最小 22
+const ktHas = (v, i) => v === true || v === i || (Array.isArray(v) && v.includes(i));
+
+// ---------- 提示與版面 ----------
+function ktHint(x, y, op = 1) {
+  if (op <= 0) return '';
+  return `<g opacity="${op.toFixed(3)}"><circle cx="${x + 38}" cy="${y}" r="36" fill="none" stroke="#f2c14e" stroke-width="5"/><path d="M${x + 27} ${y - 16} V${y + 16} M${x + 49} ${y - 16} V${y + 16}" stroke="#f2c14e" stroke-width="9" stroke-linecap="round"/>` +
+    txt(x + 94, y - 2, '先猜，再看', { s: 42, w: 1, f: 'var(--yellow)' }) + txt(x + 96, y + 34, '空白鍵可暫停', { c: 't-body', s: 24, f: 'var(--chalk-dim)' }) + '</g>';
+}
+function ktRewind(u, a, b, x = 470, y = 232) {
+  const op = P(u, a - 0.15, a) * (1 - P(u, b, b + 0.25));
+  if (op <= 0) return '';
+  return `<g opacity="${op.toFixed(3)}"><path d="M${x} ${y} l26 -17 v34 Z M${x + 26} ${y} l26 -17 v34 Z" fill="#f2c14e"/>${txt(x + 66, y + 11, '從頭再走一次', { s: 32, f: 'var(--yellow)' })}</g>`;
+}
+const ktSplit = () => '<path d="M800 196 V830" stroke="#a9b3a6" stroke-width="3" stroke-dasharray="10 10"/>';
+
+// ---------- 計分牌 ----------
+const ktBoardNum = (ev) => Math.max(124, Math.ceil(Math.max(...ev.map((e) => ktTw(e[1], 62))) + 12)); // 數字窗的寬度
+const ktBoardW = (name, ev) => Math.ceil(16 + ktTw(name, 34) + 10 + ktBoardNum(ev) + 13);
+function ktBoard(x, name, ev, u, o = {}) {
+  const W = o.w ?? ktBoardW(name, ev), y = o.y ?? KT_BY, hold = o.hold ?? 0.8, nw = Math.min(ktBoardNum(ev), W - 39 - ktTw(name, 34));
+  let i = -1;
+  while (i + 1 < ev.length && u >= ev[i + 1][0]) i++;
+  const k = i >= 0 ? P(u, ev[i][0], ev[i][0] + 0.4) : 1, old = i > 0 ? ev[i - 1][1] : '', cur = i >= 0 ? ev[i][1] : '';
+  const face = String(k < 0.5 ? old : cur), sy = Math.abs(1 - 2 * k), hot = i >= 0 && ev[i][0] > 0 ? 1 - P(u, ev[i][0] + hold, ev[i][0] + hold + 0.35) : 0;
+  const px = x + W - 13 - nw, cy = y + KT_BH / 2, z = ktFit(face, 62, nw - 10);
+  let g = `<g opacity="${(o.op ?? 1).toFixed(3)}"${o.tf ? ` transform="${o.tf}"` : ''}>`;
+  g += `<rect x="${ktF(x)}" y="${y}" width="${ktF(W)}" height="${KT_BH}" rx="14" fill="#16241c" stroke="#FF8C1A" stroke-width="${ktF(3 + 4 * hot)}"/>` + txt(x + 16, cy + 12, name, { s: 34, w: 1 });
+  g += `<rect x="${ktF(px)}" y="${y + 13}" width="${ktF(nw)}" height="${KT_BH - 26}" rx="10" fill="#0a120d" stroke="#6b4a2f" stroke-width="2"/><path d="M${ktF(px + 2)} ${cy} h${ktF(nw - 4)}" stroke="#24352b" stroke-width="2"/>`;
+  if (face !== '' && sy > 0.02) g += `<g transform="translate(0 ${cy}) scale(1 ${sy.toFixed(3)}) translate(0 ${-cy})">${txt(ktF(px + nw / 2), ktF(cy + z * 0.37), face, { a: 'middle', c: 't-body', s: z, w: 1, f: '#ffb35c' })}</g>`;
+  return g + '</g>';
+}
+function ktLink(x1, y1, x2, u, t, hold = 0.35, y2 = KT_BY - 5) {
+  const op = 1 - P(u, t + hold, t + hold + 0.3), k = ease(P(u, t - 0.35, t));
+  return op <= 0 || k < 0.05 ? '' : arrow(x1, y1, x2, y2, '#FF8C1A', op.toFixed(3), false, k);
+}
+
+// ---------- 人 ----------
+const ktDark = (hex) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.87).toString(16).padStart(2, '0')).join(''); // 袖子用的深一階顏色
+function ktMan(x, foot, stride = 0, o = {}) {
+  const pt = (dx, dy) => `${ktF(x + dx)} ${ktF(foot + dy)}`, a = 9 * Math.sin(stride), hip = stride ? 4 : 7, l1 = stride ? 11 * Math.sin(stride) : -7, l2 = -l1, dir = o.dir ?? 1;
+  const shirt = o.shirt || '#f2c14e', sleeve = o.sleeve || (o.shirt ? ktDark(o.shirt) : '#d9a93a'), ink = '#2a2019';
+  // 兩隻手的終點；每一種姿勢手臂都是同樣長度（22.4）
+  let L = [-21 - a * 0.6, -36], R = [21 - a * 0.6, -36];
+  if (o.arms === 'up') { L = [-25, -79]; R = [25, -79]; } else if (o.arms === 'hold') { L = [-7, -38]; R = [7, -38]; } else if (o.arms === 'point') { if (dir < 0) L = [-39, -62]; else R = [39, -62]; }
+  const arms = `<path d="M${pt(-17, -58)} L${pt(...L)} M${pt(17, -58)} L${pt(...R)}" stroke="${sleeve}" stroke-width="9"/>`;
+  const body = `<path d="M${pt(-17, -58)} q0 -8 8 -8 h18 q8 0 8 8 v26 q0 6 -6 6 h-22 q-6 0 -6 -6 Z" fill="${shirt}"/>`;
+  const eyes = (dx, dy) => `<circle cx="${ktF(x - 6 + dx)}" cy="${ktF(foot + dy)}" r="2.2" fill="${ink}"/><circle cx="${ktF(x + 6 + dx)}" cy="${ktF(foot + dy)}" r="2.2" fill="${ink}"/>`;
+  const line = (d) => `<path d="${d}" fill="none" stroke="${ink}" stroke-width="2"/>`;
+  const face = o.face === 'happy' ? line(`M${pt(-9, -80)} q3 -5 6 0 M${pt(3, -80)} q3 -5 6 0`) + `<path d="M${pt(-6, -76)} h12 q-1 8 -6 8 q-5 0 -6 -8 Z" fill="#8a3324"/>`
+    : o.face === 'think' ? eyes(2.5, -82.5) + line(`M${pt(-1, -73)} l7 -1.5`)
+      : o.face === 'sad' ? eyes(0, -79) + line(`M${pt(-10, -83.5)} l6 -2.5 M${pt(10, -83.5)} l-6 -2.5 M${pt(-5, -70.5)} q5 -5 10 0`)
+        : eyes(0, -81) + line(`M${pt(-5, -74)} q5 4 10 0`);
+  const g = `<path d="M${pt(-hip, -30)} L${pt(l1, -4)} M${pt(hip, -30)} L${pt(l2, -4)}" stroke="${o.pants || '#4a6f8a'}" stroke-width="10"/>` + (o.arms === 'hold' ? body + arms : arms + body) +
+    `<circle cx="${ktF(x)}" cy="${ktF(foot - 83)}" r="17" fill="#f3d3a8"/><path d="M${pt(-17, -85)} a17 17 0 0 1 34 0 q-17 -9 -34 0 Z" fill="${o.hair || '#4b372a'}"/>` + face;
+  const k = o.k ?? 1;
+  return `<g stroke-linecap="round" opacity="${(o.op ?? 1).toFixed(3)}"${k !== 1 ? ` transform="translate(${ktF(x)} ${ktF(foot)}) scale(${k.toFixed(3)}) translate(${ktF(-x)} ${ktF(-foot)})"` : ''}>${g}</g>`;
+}
+
+// ---------- 清單 ----------
+const ktCellX = (x, i, o = {}) => x + i * ((o.w ?? 72) + (o.gap ?? 8)) + (o.w ?? 72) / 2;
+function ktCells(x, y, vals, o = {}) {
+  const w = o.w ?? 72, h = o.h ?? 64, count = o.count ?? vals.length, top = o.nameAt === 'top';
+  let g = `<g opacity="${(o.op ?? 1).toFixed(3)}">`;
+  if (o.name) g += txt(top ? x : x - 18, top ? y - 50 : ktF(y + h / 2 + 12), o.name, { a: top ? 'start' : 'end', s: 34, w: 1, f: '#ff9a66' });
+  vals.forEach((v, i) => {
+    const cx = ktCellX(x, i, o), k = ease(P(count, i, i + 1)), hot = ktHas(o.hot, i) && k > 0.5, z = ktFit(v, 36, w - 12);
+    g += `<g opacity="${ktHas(o.dim, i) ? 0.35 : 1}">` + txt(ktF(cx), y - 12, (o.start ?? 1) + i, { a: 'middle', c: 't-body', s: 24, w: hot, f: hot ? 'var(--yellow)' : 'var(--chalk-dim)' });
+    if (k < 1) g += `<rect x="${ktF(cx - w / 2)}" y="${y}" width="${w}" height="${h}" rx="8" fill="none" stroke="#a9b3a6" stroke-width="2.5" stroke-dasharray="8 7" opacity="${(0.7 * (1 - k)).toFixed(3)}"/>`;
+    if (k > 0) g += `<g opacity="${k.toFixed(3)}"><rect x="${ktF(cx - w / 2)}" y="${y}" width="${w}" height="${h}" rx="8" fill="${hot ? '#f2c14e' : '#16241c'}" stroke="${hot ? '#fff3cf' : KT_COL.list}" stroke-width="${hot ? 4 : 3}"/>` +
+      txt(ktF(cx), ktF(y + h / 2 + z * 0.36), v, { a: 'middle', c: 't-body', s: z, w: 1, f: hot ? '#1a2b23' : 'var(--chalk)' }) + '</g>';
+    g += '</g>';
+  });
+  if (o.ptr !== undefined) {
+    const px = ktCellX(x, o.ptr, o);
+    g += `<path d="M${ktF(px)} ${y + h + 9} l14 22 h-28 Z" fill="#f2c14e"/>`;
+    if (o.ptrLabel) g += txt(ktF(px), y + h + 62, o.ptrLabel, { a: 'middle', s: 28, w: 1, f: 'var(--yellow)' });
+  }
+  return g + '</g>';
+}
+
+// ---------- 積木 ----------
+const ktTokW = ([k, s], z) => (k === 'f' ? z : k === 't' ? ktTw(s, z) : k === 'b' || k === 'x' ? 4.4 * z : k === 'h' ? ktTw(s, z) + 1.7 * z : ktTw(s, z) + (k === 'o' && String(s).length < 2 ? 1.5 : 1) * z);
+const ktRowW = (toks, z = KT_Z, gap = 8, pad = 12) => toks.reduce((a, t) => a + ktTokW(t, z) + gap, 0) - gap + 2 * pad;
+const ktRowToks = (r) => (typeof r.t === 'string' ? [['t', r.t]] : r.t);
+function ktToks(x, y, h, toks, z = KT_Z, flash = () => 0, gap = 8, pad = 12) { // 一列積木裡的字與格子
+  let g = '', cx = x + pad;
+  const cy = y + h / 2, sh = Math.max(h - 8, 26);
+  for (const tk of toks) {
+    const [k, s] = tk, w = ktTokW(tk, z), mid = cx + w / 2;
+    const T = (f, size = z) => txt(ktF(mid), ktF(cy + size * 0.36), s, { a: 'middle', c: 't-body', s: size, w: 1, f });
+    const bar = (rx, fill, st = 'rgba(0,0,0,.22)', sw = 1.5, extra = '') => `<rect x="${ktF(cx)}" y="${ktF(cy - sh / 2)}" width="${ktF(w)}" height="${sh}" rx="${rx}" fill="${fill}" stroke="${st}" stroke-width="${sw}"${extra}/>`;
+    const hex = (fill, st, sw, extra = '') => `<path d="M${ktF(cx)} ${cy} l${sh / 2} ${-sh / 2} H${ktF(cx + w - sh / 2)} l${sh / 2} ${sh / 2} l${-sh / 2} ${sh / 2} H${ktF(cx + sh / 2)} Z" fill="${fill}" stroke="${st}" stroke-width="${sw}" stroke-linejoin="round"${extra}/>`;
+    if (k === 't') g += T('#fff');
+    else if (k === 'f') g += `<path d="M${ktF(cx + 3)} ${cy + 12} V${cy - 12}" stroke="#2f6b3a" stroke-width="3" stroke-linecap="round"/><polygon points="${ktF(cx + 4)},${cy - 12} ${ktF(cx + 21)},${cy - 7} ${ktF(cx + 4)},${cy + 2}" fill="#2fa84a" stroke="#1d5c2c" stroke-width="1"/>`;
+    else if (k === 'd') g += bar(5, '#d9700a', 'rgba(0,0,0,.25)') + T('#fff');
+    else if (k === 'l') g += bar(5, '#d9480a', 'rgba(0,0,0,.25)') + T('#fff');
+    else if (k === 'o') g += bar(sh / 2, '#fff') + T('#2b3a33');
+    else if (k === 'w') g += bar(sh / 2, '#fff7e0') + T('#6b3a00');
+    else if (k === 'v') g += bar(sh / 2, KT_COL.data) + T('#fff');
+    else if (k === 's') g += bar(sh / 2, KT_COL.sense) + T('#fff');
+    else if (k === 'h') g += hex(KT_COL.op, 'rgba(0,0,0,.25)', 1.5) + T('#fff');
+    else if (k === 'b' || k === 'x') {
+      const on = flash(s), st = `rgba(255,255,255,${(0.55 + 0.45 * on).toFixed(3)})`, fill = `rgba(20,33,26,${(0.95 - 0.35 * on).toFixed(3)})`, ds = ' stroke-dasharray="7 5"';
+      g += (k === 'x' ? hex(fill, st, 3, ds) : bar(sh / 2, fill, st, 3, ds)) + T('#ffe39a', Math.min(z + 3, sh - 2));
+    } else throw new Error(`積木內容種類「${k}」不存在（可用 t f d l o v s h w b x）`);
+    cx += w + gap;
+  }
+  return g;
+}
+const ktDip = (h) => (h < 36 ? 3.5 : 5), ktNotch = (h) => `l4 ${ktDip(h)} h14 l4 ${-ktDip(h)}`, ktBump = (h) => `l-4 ${ktDip(h)} h-14 l-4 ${-ktDip(h)}`; // 上下卡榫；列矮時做淺一點，才不會碰到下一列的字
+function ktBlockPath(x, y, w, h, hat = false) {
+  return (hat ? `M${x} ${y + 4} q36 -22 92 -4 H${ktF(x + w - 4)}` : `M${x} ${y + 4} q0 -4 4 -4 H${x + 14} ${ktNotch(h)} H${ktF(x + w - 4)}`) +
+    ` q4 0 4 4 V${y + h - 4} q0 4 -4 4 H${x + 36} ${ktBump(h)} H${x + 4} q-4 0 -4 -4 Z`;
+}
+// C 形／E 形：bars＝由上到下每一條橫桿 [{y,h}, …]，第一條是積木本身、最後一條是底腳，中間的是「否則」
+function ktCPath(x, w, bars) {
+  const s = x + KT_IND, r = ktF(x + w - 4), rh = bars[0].h;
+  let d = `M${x} ${bars[0].y + 4} q0 -4 4 -4 H${x + 14} ${ktNotch(rh)} H${r}`;
+  bars.forEach((b, i) => {
+    if (i) d += ` H${s + 4} q-4 0 -4 4 V${b.y - 4} q0 4 4 4 H${r}`;
+    d += ` q4 0 4 4 V${b.y + b.h - 4} q0 4 -4 4 H${(i < bars.length - 1 ? s : x) + 36} ${ktBump(rh)}`;
+  });
+  return d + ` H${x + 4} q-4 0 -4 -4 Z`;
+}
+// 每列的位置；C 形的收底由縮排推算，C 形的列另有 bars
+function ktLayout(rows, o = {}) {
+  const x0 = o.x ?? 1034, y0 = o.y ?? 200, limit = y0 + (o.h ?? 640), right = o.right ?? 1540;
+  const bad = (i, why) => { throw new Error(`積木第 ${i} 列「${ktRowToks(rows[i]).map((t) => t[1] || '').join('')}」${why}`); };
+  const place = ([rh, foot]) => {
+    const L = [], open = []; // open：還沒收底的 C 形，由外到內
+    let y = y0;
+    const gapIfEmpty = (c, i) => { if (c.last === i - 1) y += foot; }; // 裡面沒有積木時留一點空
+    const close = (i, ind, keep) => {
+      while (open.length && (open.at(-1).ind > ind || (open.at(-1).ind === ind && !keep))) { const c = open.pop(); gapIfEmpty(c, i); c.bars.push({ y, h: foot }); y += foot; }
+    };
+    rows.forEach((r, i) => {
+      const ind = r.ind || 0, isElse = r.kind === 'else';
+      if (!KT_COL[r.c]) bad(i, `的顏色名「${r.c}」不存在`);
+      close(i, ind, isElse);
+      const box = open.at(-1);
+      if (isElse && (!box || box.ind !== ind)) bad(i, '是 else，但前面沒有同縮排的 c');
+      if (!isElse && ind !== (box ? box.ind + 1 : 0)) bad(i, `縮排 ${ind} 不對，這裡應該是 ${box ? box.ind + 1 : 0} 以內`);
+      if (isElse) gapIfEmpty(box, i);
+      L[i] = { x: x0 + ind * KT_IND, y, h: rh, inside: [] };
+      for (const c of open) if (!(isElse && c === box)) L[c.last].inside.push(i);
+      if (isElse) { box.bars.push({ y, h: rh }); box.last = i; box.mates.push(i); } else if (r.kind === 'c') { L[i].bars = [{ y, h: rh }]; open.push({ ind, bars: L[i].bars, last: i, mates: (L[i].mates = [i]) }); }
+      y += rh;
+    });
+    close(rows.length, -1, false);
+    return { L, bottom: y };
+  };
+  let fit;
+  for (const size of KT_RH) { fit = place(size); if (fit.bottom <= limit) break; }
+  if (fit.bottom > limit) throw new Error(`積木太高：${rows.length} 列排到 y=${fit.bottom}，超過 ${limit}。請把一部分改成 fold 或減少列數`);
+  fit.L.forEach((b, i) => {
+    const toks = ktRowToks(rows[i]), room = right - b.x, over = ktRowW(toks) - room, slack = 4 * (toks.length + 1); // 太寬時先把間隙從 8 縮到 4、兩端從 12 縮到 8
+    if (over > slack) bad(i, `太寬，超出右界 ${Math.ceil(over - slack)}，請縮短文字`);
+    const f = Math.max(0, over / slack);
+    b.gap = 8 - 4 * f; b.pad = 12 - 4 * f; b.w = ktRowW(toks, KT_Z, b.gap, b.pad);
+  });
+  for (const b of fit.L) if (b.mates) { const w = Math.max(...b.mates.map((m) => fit.L[m].w)); for (const m of b.mates) fit.L[m].w = w; } // 如果／否則一樣寬
+  return fit.L;
+}
+function ktTokX(rows, o, i, k) {
+  const b = ktLayout(rows, o)[i], toks = ktRowToks(rows[i]);
+  return b.x + b.pad + toks.slice(0, k).reduce((a, t) => a + ktTokW(t, KT_Z) + b.gap, 0) + ktTokW(toks[k], KT_Z) / 2;
+}
+function ktBlocks(rows, o = {}) {
+  const L = ktLayout(rows, o), act = o.active ?? -1, toksOf = (i) => ktToks(L[i].x, L[i].y, L[i].h, ktRowToks(rows[i]), KT_Z, o.flash, L[i].gap, L[i].pad);
+  const one = (i) => {
+    const r = rows[i], b = L[i], on = i === act, col = KT_COL[r.c];
+    if (r.kind === 'else' && !on) return ''; // 平常跟著它的 C 形一起畫
+    const d = r.kind === 'c' ? ktCPath(b.x, b.w, b.bars)
+      : r.kind === 'else' ? `M${b.x} ${b.y} H${ktF(b.x + b.w - 4)} q4 0 4 4 V${b.y + b.h - 4} q0 4 -4 4 H${b.x + KT_IND + 36} ${ktBump(b.h)} H${b.x} Z`
+        : ktBlockPath(b.x, b.y, b.w, b.h, r.kind === 'hat');
+    const look = r.kind === 'fold' ? `fill="${col}" fill-opacity="0.22" stroke="${on ? '#fff' : col}" stroke-width="${on ? 4 : 2.5}"${on ? '' : ' stroke-dasharray="7 5"'}`
+      : `fill="${col}" stroke="${on ? '#fff' : 'rgba(0,0,0,.35)'}" stroke-width="${on ? 4 : 1.5}"`;
+    const mates = (b.mates || []).filter((m) => m !== i && m !== act).map(toksOf).join('');
+    return `<g opacity="${!on && (o.skip || []).includes(i) ? (act < 0 ? 0.3 : 0.5) : 1}"><path d="${d}" ${look} stroke-linejoin="round"/>${toksOf(i)}${mates}</g>`;
+  };
+  let g = `<g opacity="${(o.op ?? 1).toFixed(3)}"><g opacity="${act < 0 ? 1 : 0.6}">${rows.map((_, i) => (i === act ? '' : one(i))).join('')}</g>`; // 其他列整組一起變暗
+  if (act >= 0) { const y = L[act].y + L[act].h / 2; g += one(act) + `<path d="M${L[0].x - 26} ${y - 11} l18 11 l-18 11 Z" fill="#fff"/>`; } // 執行中的最後畫，白框才不會被蓋住
+  return g + '</g>';
+}
+function ktTag(x, y, s, color = '#8fd3f0', op = 1) {
+  const w = ktTw(s, 26) + 26;
+  return `<g opacity="${op.toFixed(3)}"><rect x="${ktF(x)}" y="${y}" width="${ktF(w)}" height="35" rx="10" fill="#14211a" stroke="${color}" stroke-width="2.5"/>${txt(ktF(x + w / 2), y + 27, s, { a: 'middle', s: 26, w: 1, f: color })}</g>`;
+}
+function ktSay(x, y, s, op = 1, o = {}) { // (x, y)＝尖角的位置
+  if (op <= 0) return '';
+  const dir = o.dir || 'left', room = dir === 'left' ? 1540 - x - 14 : dir === 'right' ? x - 14 - 60 : 1480;
+  const z = ktFit(s, o.s ?? 48, room - 36), w = Math.max(z * 1.9, ktTw(s, z) + 36), h = z + 12, r = Math.min(16, h / 2 - 9);
+  const l = dir === 'left' ? x + 14 : dir === 'right' ? x - 14 - w : Math.max(60, Math.min(1540 - w, x - w / 2)), t = dir === 'down' ? y - 16 - h : y - h / 2, c = (a, b) => `q${a} ${b}`;
+  const d = `M${ktF(l + r)} ${ktF(t)} h${ktF(w - 2 * r)} ${c(r, 0)} ${r} ${r} ` + (dir === 'right' ? `V${ktF(y - 9)} L${ktF(x)} ${ktF(y)} L${ktF(l + w)} ${ktF(y + 9)} ` : '') + `V${ktF(t + h - r)} ${c(0, r)} ${-r} ${r} ` +
+    (dir === 'down' ? `H${ktF(x + 10)} L${ktF(x)} ${ktF(y)} L${ktF(x - 10)} ${ktF(t + h)} ` : '') + `H${ktF(l + r)} ${c(-r, 0)} ${-r} ${-r} ` + (dir === 'left' ? `V${ktF(y + 9)} L${ktF(x)} ${ktF(y)} L${ktF(l)} ${ktF(y - 9)} ` : '') + `V${ktF(t + r)} ${c(0, -r)} ${r} ${-r} Z`;
+  return `<g opacity="${op.toFixed(3)}"><path d="${d}" fill="#fff" stroke="#9966FF" stroke-width="4" stroke-linejoin="round"/>${txt(ktF(l + w / 2), ktF(t + h / 2 + z * 0.36), s, { a: 'middle', c: 't-body', s: z, w: 1, f: '#5b34b5' })}</g>`;
+}
+
+// ---------- 執行軌跡 ----------
+function ktTrace(steps, t0 = 0) {
+  let t = t0;
+  return steps.map(([row, sec, x]) => { const e = { ...x, row, a: t, b: t + sec }; t += sec; return e; });
+}
+const ktAt = (trace, u) => trace.find((e) => u >= e.a && u < e.b);
+const ktFind = (trace, test) => trace.find(test);
+
+// ---------- 步驟框 ----------
+const ktStepsBox = (n, o = {}) => ({ x: o.x ?? 1030, y: o.y ?? 232, w: o.w ?? 440, h: n * ((o.h ?? 106) + (o.gap ?? 18)) - (o.gap ?? 18) });
+function ktSteps(u, items, on = -1, o = {}) {
+  const { x, y: y0, w } = ktStepsBox(items.length, o), h = o.h ?? 106, gap = o.gap ?? 18;
+  return items.map(([title, res = ''], i) => {
+    const y = y0 + i * (h + gap), lit = i === on, a = ktShow(u, (o.t0 ?? 0.5) + i * 0.25) * (ktHas(o.dim, i) ? 0.4 : on >= 0 && !lit ? 0.62 : 1);
+    return `<g opacity="${a.toFixed(3)}">${box(x, y, w, h, lit ? '#f2c14e' : 'var(--chalk-dim)', 1, lit ? '#4a3d18' : 'var(--board-deep)')}` +
+      txt(x + 20, y + 42, title, { s: ktFit(title, 32, w - 36), w: lit, f: lit ? '#ffe39a' : 'var(--chalk)' }) + txt(x + 66, y + 88, res, { c: 't-body', s: ktFit(res, 32, w - 86), w: 1, f: 'var(--yellow)' }) + '</g>';
+  }).join('');
+}
+function ktLoopArrow(k, b, label = '') {
+  if (k <= 0) return '';
+  const cx = b.x + b.w / 2, bot = b.y + b.h, len = 24 + 2 * (b.w / 2 + 45) + (b.h + 58) + 14;
+  return `<path d="M${cx} ${bot + 4} V${bot + 28} H${b.x + b.w + 45} V${b.y - 30} H${cx} V${b.y - 16}" fill="none" stroke="${KT_COL.ctrl}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="${ktF(len * k)} ${ktF(len * 2)}"/>` +
+    (k > 0.98 ? `<path d="M${cx} ${b.y - 2} l-13 -20 h26 Z" fill="${KT_COL.ctrl}"/>` : '') + (label ? txt(cx, bot + 90, label, { a: 'middle', s: 54, w: 1, f: KT_COL.ctrl, o: k.toFixed(3) }) : '');
+}
+
+// ---------- 算式 ----------
+const ktEqW = (parts, o = {}) => parts.reduce((a, p) => a + ktTw(p[0], o.s ?? 58) + (o.gap ?? 16), 0) - (o.gap ?? 16);
+function ktEq(x, y, parts, u, o = {}) {
+  const s = o.s ?? 58, gap = o.gap ?? 16;
+  let cx = o.a === 'middle' ? x - ktEqW(parts, o) / 2 : x, g = '';
+  for (const [t, at, color] of parts) {
+    const w = ktTw(t, s);
+    g += txt(ktF(cx + w / 2), y, t, { a: 'middle', c: 't-body', s, w: 1, f: color, o: (ktShow(u, at) * (o.op ?? 1)).toFixed(3) });
+    cx += w + gap;
+  }
+  return g;
+}
+
+// 電影院找座位（第 3 題）。事實編號見同資料夾 brief.md；所有數字都由 csSim 算出，畫面不寫死答案。
+const META = {
+  title: '電影院找座位：有幾種坐法？', subtitle: '9 段・可停在任一段討論',
+  ariaLabel: '幾個朋友要坐在一起，在一排電影院座位上一格一格往右移，數出有幾種坐法，再變成積木',
+  note: '出處：題目頁 https://bdesigner.star-kids.info/blockly2/index34.php?value=3（題目文字已改寫）。鍵盤：空白鍵播放／暫停，左右方向鍵換段，F 鍵全螢幕。畫面只由時間決定。',
+  works: [['題目網站：電影院找座位', '到這裡把積木完成', 'https://bdesigner.star-kids.info/blockly2/index34.php?value=3']],
+};
+
+// ===================== 模擬（F2–F5 正解；F8 忘了加 1；F9 沒有先檢查）=====================
+function csSim(people, segs, o = {}) {
+  const plus = o.plus ?? 1, check = o.check ?? true;
+  let total = 0;
+  return segs.map((free) => {
+    const ok = free >= people, ways = free - people + plus, add = check && !ok ? 0 : ways;
+    total += add;
+    return { free, ok, ways, add, total };
+  });
+}
+const CS_P2 = 3, CS_F2 = csSim(CS_P2, [6, 2]);                 // F2：4 種
+const CS_P3 = 2, CS_F3 = csSim(CS_P3, [3, 5, 4]);              // F3：2＋4＋3＝9 種
+const CS_P4 = 4, CS_F4 = csSim(CS_P4, [4]), CS_F4X = csSim(CS_P4, [4], { plus: 0 });               // F4：1 種；F8：0 種
+const CS_P5 = 5, CS_F5 = csSim(CS_P5, [1, 3, 4]), CS_F5X = csSim(CS_P5, [1, 3, 4], { check: false }); // F5：0 種；F9：−4
+
+// ===================== 座位、人、走位 =====================
+const CS_U = 64.6; // 一張椅子的寬（以身高 100 為單位）；人和椅子一起縮放
+const CS_PAL = [['#f2c14e', '#4b372a'], ['#7fb6d9', '#1f1a17'], ['#8fd18a', '#7a4a26'], ['#e8875b', '#2c2320'], ['#b9a3e3', '#5a3a22']]; // 朋友的衣服與髮色，每一段都一樣
+const CS_SF = 590; // 椅子腳的地面
+
+// 一排座位：segs 每段空位數；sep＝[最前面、段與段之間、最後面] 各坐幾個別人
+function csLay(segs, sep, x0, p, sf = CS_SF) {
+  const seat = [], starts = [], other = (n) => { for (let i = 0; i < n; i++) seat.push({ free: false }); };
+  other(sep[0]);
+  segs.forEach((n, si) => { if (si) other(sep[1]); starts.push(seat.length); for (let j = 0; j < n; j++) seat.push({ free: true, seg: si, no: j + 1 }); });
+  other(sep[2]);
+  return { segs, seat, starts, x0, p, sf, k: p / CS_U, cx: (i) => x0 + p * (i + 0.5), mid: (si) => x0 + p * (starts[si] + segs[si] / 2) };
+}
+const csSoft = (x) => x * x * (3 - 2 * x);
+// 走位表 K＝[[時間, 最左邊那個人在第幾張椅子, 離椅子多遠（0 在椅子上、1 在走道）, 坐 0–1], …] → 現在的姿勢
+function csPose(K, u, p) {
+  let ph = 0, n = 0;
+  while (n + 1 < K.length && u >= K[n + 1][0]) { ph += csStep(K[n], K[n + 1], p); n++; }
+  const a = K[n], b = K[n + 1];
+  if (!b || u <= a[0]) return { i: a[1], d: a[2], s: a[3] || 0, ph, amp: 0 };
+  const q = P(u, a[0], b[0]), e = csSoft(q), dist = csStep(a, b, p);
+  return { i: lerp(a[1], b[1], e), d: lerp(a[2], b[2], e), s: lerp(a[3] || 0, b[3] || 0, e), ph: ph + dist * e, amp: Math.abs(b[1] - a[1]) > 0.15 ? Math.min(1, q * 6, (1 - q) * 6) : 0 };
+}
+const csStep = (a, b, p) => Math.hypot((b[1] - a[1]) * p, (b[2] - a[2]) * 40) / (16 * p / CS_U); // 走過的距離換成腳步
+
+// 人：比例和 ktMan 相同，多了坐姿（sit 0–1）與牽手（hl／hr＝左右手牽著隔壁）
+function csMan(x, foot, k, o = {}) {
+  const s = o.sit || 0, dr = 13 * s, amp = o.amp || 0, sw = Math.sin(o.ph || 0) * amp, ink = '#2a2019';
+  const shirt = o.shirt || '#f2c14e', sleeve = ktDark(shirt), pants = o.pants || '#4a6f8a', skin = o.skin || '#f3d3a8', LEN = 22.4;
+  const arm = (sd) => {
+    let v = [lerp(4, -9, s) * sd - 5.4 * sw, lerp(22, 20.5, s)];
+    if (sd < 0 ? o.hl : o.hr) { const hx = CS_U / 2 - 17; v = [hx * sd, Math.sqrt(LEN * LEN - hx * hx)]; }
+    if (o.eat) v = [-10 * sd, 20];
+    const m = LEN / Math.hypot(v[0], v[1]);
+    return `M${17 * sd} ${ktF(-58 + dr)} l${ktF(v[0] * m)} ${ktF(v[1] * m)}`;
+  };
+  const arms = `<path d="${arm(-1)} ${arm(1)}" fill="none" stroke="${sleeve}" stroke-width="9"/>`;
+  const body = `<path d="M-17 ${ktF(-58 + dr)} q0 -8 8 -8 h18 q8 0 8 8 v26 q0 6 -6 6 h-22 q-6 0 -6 -6 Z" fill="${shirt}"/>`;
+  const hip = lerp(7, 4, amp), kn = lerp(7, 10, s), leg = (sd) => `M${ktF(hip * sd + 1.5 * s * sd)} ${ktF(-30 + dr)} L${ktF(kn * sd * (1 - amp) + 5 * sd * sw)} -16 L${ktF(kn * sd * (1 - amp) + 11 * sd * sw)} -4`;
+  const legs = `<path d="${leg(-1)} ${leg(1)}" fill="none" stroke="${pants}" stroke-width="10" stroke-linejoin="round"/>` +
+    (s > 0.4 ? `<g opacity="${ktF(P(s, 0.4, 0.8))}"><path d="M-10 -17 h0.1 M9.9 -17 h0.1" stroke="${csLight(pants)}" stroke-width="14"/></g>` : ''); // 坐著時膝蓋朝前
+  const Y = (v) => ktF(v + dr), line = (d) => `<path d="${d}" fill="none" stroke="${ink}" stroke-width="2"/>`, eyes = (dx, y) => `<path d="M${-6 + dx} ${Y(y)} h0.1 M${6 + dx} ${Y(y)} h0.1" stroke="${ink}" stroke-width="4.4"/>`;
+  const face = o.face === 'happy' ? line(`M-9 ${Y(-80)} q3 -5 6 0 M3 ${Y(-80)} q3 -5 6 0`) + `<path d="M-6 ${Y(-76)} h12 q-1 8 -6 8 q-5 0 -6 -8 Z" fill="#8a3324"/>`
+    : o.face === 'think' ? eyes(2.5, -82.5) + line(`M-1 ${Y(-73)} l7 -1.5`)
+      : o.face === 'sad' ? eyes(0, -79) + line(`M-10 ${Y(-83.5)} l6 -2.5 M10 ${Y(-83.5)} l-6 -2.5 M-5 ${Y(-70.5)} q5 -5 10 0`)
+        : eyes(0, -81) + line(`M-5 ${Y(-74)} q5 4 10 0`);
+  const headG = `<circle cx="0" cy="${Y(-83)}" r="17" fill="${skin}"/><path d="M-17 ${Y(-85)} a17 17 0 0 1 34 0 q-17 -9 -34 0 Z" fill="${o.hair || '#4b372a'}"/>${face}`;
+  const corn = o.eat ? `<path d="M-9 ${Y(-51)} h18 l-2.5 17 h-13 Z" fill="#e9e0cf"/><path d="M-3.5 ${Y(-51)} h7 l-1 17 h-5 Z" fill="#c0484c"/><path d="M-6 ${Y(-53)} h0.1 M0 ${Y(-55)} h0.1 M6 ${Y(-53)} h0.1" stroke="#f0d890" stroke-width="7"/>` : '';
+  return `<g stroke-linecap="round" opacity="${(o.op ?? 1).toFixed(3)}" transform="translate(${ktF(x)} ${ktF(foot)}) scale(${k.toFixed(3)})">${s > 0.5 ? (o.eat ? body + legs + corn + arms : arms + body + legs) : legs + arms + body}${headG}</g>`;
+}
+const csLight = (hex) => '#' + [1, 3, 5].map((i) => Math.min(255, Math.round(parseInt(hex.slice(i, i + 2), 16) * 1.18 + 8)).toString(16).padStart(2, '0')).join('');
+
+// 椅子：fold 1＝沒人坐時椅面翻起來，0＝放下；free＝空位（亮紅），別人的椅子是暗的
+function csChair(x, sf, k, o = {}) {
+  const [back, pan, edge] = o.free ? ['#a83c42', '#cf6064', '#efa9a6'] : ['#4f2b34', '#5f3942', '#7d5862'], f = o.fold ?? 1, hot = o.hot || 0;
+  const t = lerp(-19, -46, f), b = lerp(-7, -14, f), hw = lerp(26, 21, f);
+  let g = `<g transform="translate(${ktF(x)} ${ktF(sf)}) scale(${k.toFixed(3)})" opacity="${(o.op ?? 1).toFixed(3)}" stroke-linejoin="round">`;
+  if (o.ghost) return g + `<path d="M-26 -10 V-68 q0 -12 12 -12 h28 q12 0 12 12 V-10 Z M-22 -14 V-42 h44 V-14" fill="none" stroke="#ff8a7a" stroke-width="3" stroke-dasharray="7 6"/></g>`;
+  g += `<path d="M-20 -8 V0 M20 -8 V0" stroke="#0f0c10" stroke-width="6"/><path d="M-26 -10 V-68 q0 -12 12 -12 h28 q12 0 12 12 V-10 Z" fill="${back}" stroke="${hot > 0.05 ? '#f2c14e' : edge}" stroke-width="${ktF(2 + 3 * hot)}"/>`;
+  g += `<path d="M${ktF(-hw)} ${ktF(t + 5)} q0 -5 5 -5 h${ktF(2 * hw - 10)} q5 0 5 5 V${ktF(b - 4)} q0 4 -4 4 h${ktF(-2 * hw + 8)} q-4 0 -4 -4 Z" fill="${pan}" stroke="${edge}" stroke-width="1.5"/>`;
+  g += [-1, 1].map((d) => `<path d="M${d * CS_U / 2} -30 V-3" stroke="#2b1c22" stroke-width="7"/><path d="M${d * CS_U / 2 - 4} -31 h8" stroke="#8d6a4a" stroke-width="7" stroke-linecap="round"/>`).join('');
+  return g + '</g>';
+}
+
+// 放映廳：牆、地板；decor 才畫銀幕的一角和投影光
+function csRoom(l, r, top, sf, bot, decor) {
+  let g = `<path d="M${l} ${top} H${r} V${sf} H${l} Z" fill="#2b2531"/><path d="M${l} ${sf} H${r} V${bot} H${l} Z" fill="#17131a"/>`, lines = '';
+  for (let x = l + 77; x < r - 20; x += 84) lines += `M${x} ${top} V${sf} `;
+  g += `<path d="${lines}" stroke="#352e3d" stroke-width="3"/><path d="M${l} ${sf} H${r}" stroke="#5a4d5e" stroke-width="4"/>`;
+  if (!decor) return g;
+  g += `<path d="M872 226 L112 206 V304 L872 240 Z" fill="#ffe9ad" opacity="0.13"/><path d="M850 214 h52 v38 h-52 Z" fill="#0f0d12" stroke="#6b5f72" stroke-width="3"/><path d="M872 233 h0.1" stroke="#fff0c0" stroke-width="18" stroke-linecap="round"/>`; // 後牆的投影機
+  g += `<path d="M0 192 L112 204 V308 L0 332 Z" fill="#0d0c10"/><path d="M0 200 L104 212 V301 L0 322 Z" fill="#dfe9ef"/><path d="M0 286 L30 246 L52 274 L70 256 L104 288 V301 L0 322 Z" fill="#7fa58c"/><path d="M74 236 h0.1" stroke="#f2b84e" stroke-width="22" stroke-linecap="round"/>`; // 銀幕的一角，正在放電影
+  return g;
+}
+
+// 一整排：椅子、別人、朋友。G＝{n 人數, …csPose, face}；o＝{num 編號透明度, lit:{椅號:顏色}, hot:[椅號], hotOp}
+function csRow(L, G, o = {}) {
+  const who = G ? Array.from({ length: G.n }, (_, j) => {
+    const at = G.i + j, near = Math.round(at), q = L.seat[near], home = L.seat[Math.round(G.i)], can = !!(q && q.free && home && q.seg === home.seg && Math.abs(at - near) < 0.3), s = can ? G.s : 0;
+    return { j, at, can, s, d: can ? G.d : lerp(G.d, Math.max(G.d, o.lone ?? 0.6), G.s) };
+  }) : [];
+  let g = '';
+  L.seat.forEach((c, i) => {
+    const used = c.free ? Math.max(0, ...who.map((w) => (Math.abs(w.at - i) < 0.3 ? w.s : 0))) : 1;
+    g += csChair(L.cx(i), L.sf, L.k, { free: c.free, fold: 1 - used, hot: ktHas(o.hot, i) ? o.hotOp ?? 1 : 0 });
+  });
+  if (o.ghost) g += csChair(L.cx(o.ghost[0]), L.sf, L.k, { ghost: true, op: o.ghost[1] });
+  L.seat.forEach((c, i) => { if (!c.free) g += csMan(L.cx(i), L.sf, L.k, { sit: 1, eat: i % 2 === 0, shirt: i % 2 ? '#66707a' : '#6f6570', pants: '#3d4650', skin: '#dcbf98', hair: '#2b2422' }); });
+  if (o.num) L.seat.forEach((c, i) => {
+    if (!c.free) return;
+    const x = L.cx(i), y = L.sf - 98 * L.k, lit = (o.lit || {})[i];
+    g += `<g opacity="${o.num.toFixed(3)}">${lit ? `<path d="M${ktF(x)} ${ktF(y - 9)} h0.1" stroke="${lit}" stroke-width="38" stroke-linecap="round"/>` : ''}${txt(ktF(x), ktF(y), c.no, { a: 'middle', c: 't-body', s: 26, w: !!lit, f: lit ? '#1a2b23' : 'var(--chalk-dim)' })}</g>`;
+  });
+  const link = (a, b) => a && b && Math.abs(a.s - b.s) < 0.02 && Math.abs(a.d - b.d) < 0.02;
+  for (const w of who) {
+    const lone = G.s > 0.5 && !w.can;
+    g += csMan(L.cx(w.at), L.sf + w.d * 58 * L.k, L.k, { sit: w.s, ph: G.ph, amp: G.amp, shirt: CS_PAL[w.j][0], hair: CS_PAL[w.j][1], hl: link(who[w.j - 1], w), hr: link(w, who[w.j + 1]), face: lone ? 'sad' : G.face });
+  }
+  return g;
+}
+// 段落的括線：說明這一段有幾個空位
+function csSpan(L, si, label, op = 1, color = '#efe9d8', s = 30) {
+  if (op <= 0) return '';
+  const y = L.sf - 130 * L.k, a = L.x0 + L.p * L.starts[si] + 5, b = a + L.p * L.segs[si] - 10;
+  return `<g opacity="${op.toFixed(3)}"><path d="M${ktF(a)} ${ktF(y + 12)} V${ktF(y)} H${ktF(b)} V${ktF(y + 12)}" fill="none" stroke="${color}" stroke-width="3"/>${txt(ktF((a + b) / 2), ktF(y - 13), label, { a: 'middle', s, w: 1, f: color })}</g>`;
+}
+const CS_RED = '#ff9d8f', CS_GRN = '#8fd18a', CS_ORG = '#ffb35c';
+const CS_A = csLay([6, 2], [0, 2, 0], 64, 84);        // F2 的一排
+const CS_B = csLay([3, 5, 4], [0, 1, 0], 64, 64);     // F3 的一排
+const csPulse = (u, t, len = 0.9) => (u < t ? 0 : 1 - P(u, t + len - 0.3, t + len)); // 亮一下
+
+// ===================== 1 有幾種坐法？（F1、F2）=====================
+const CS_K1 = [[0.3, -4.2, 1], [3.9, 1.5, 1]];
+function s1(u) {
+  const L = CS_A, look = u > 4 && u < 6.4 ? Math.floor((u - 4) / 0.2) : -1; // 一張一張看過去
+  const order = L.seat.map((c, i) => (c.free ? i : -1)).filter((i) => i >= 0), hot = look >= 0 && look < order.length ? [order[look]] : [];
+  let g = head(u, '電影院裡，三個朋友在找座位', '有幾種坐法？') + csRoom(0, 1000, 190, CS_SF, 700, true);
+  L.segs.forEach((n, si) => { g += csSpan(L, si, `${n} 個空位`, ktShow(u, si ? 5.6 : 5.2)); });
+  g += csRow(L, { n: CS_P2, ...csPose(CS_K1, u, L.p), face: u > 4 ? 'think' : 'happy' }, { hot });
+  g += txt(1034, 260, `${CS_P2} 個朋友要坐在一起`, { s: 40, w: 1, o: ktShow(u, 1) }) + txt(1034, 312, '中間不能隔著別人', { s: 32, f: 'var(--chalk-dim)', o: ktShow(u, 2) });
+  g += txt(1285, 480, '？', { a: 'middle', s: 130, w: 1, f: 'var(--yellow)', o: ktShow(u, 5.4) }) + txt(1285, 572, '有幾種坐法？', { a: 'middle', s: 60, w: 1, o: ktShow(u, 5.4) });
+  return g + ktHint(1130, 660, ktShow(u, 7));
+}
+
+// ===================== 2 一格一格移過去（F2）=====================
+const CS_R2 = []; // 每一種坐法記下來的時間
+const CS_K2 = (() => { // 站起來 → 整群往右一格 → 坐下；最後走到第 2 段
+  const K = [[0.5, 1.5, 1, 0], [1.5, 0, 0.35, 0], [2, 0, 0, 1]], ways = CS_F2[0].ways, last = ways - 1, b = CS_A.starts[1];
+  CS_R2.push(2.1);
+  for (let m = 0; m < last; m++) { const t = 3.1 + 2.2 * m; K.push([t, m, 0, 1], [t + 0.35, m, 0.35, 0], [t + 1, m + 1, 0.35, 0], [t + 1.4, m + 1, 0, 1]); CS_R2.push(t + 1.5); }
+  K.push([9.6, last, 0, 1], [9.9, last, 0.35, 0], [10.25, last + 0.4, 0.35, 0], [10.6, last, 0.35, 0], [11, last, 0.35, 0], [11.4, last + 0.3, 1, 0], [13.5, b, 1, 0], [13.8, b, 0.35, 0], [14.2, b, 0, 1]);
+  return K;
+})();
+const csMini = (free, x, sf) => csLay([free], [0, 0, 0], x, 46, sf); // 右側的小圖
+function s2(u) {
+  const L = CS_A, W = CS_F2[0], N = CS_P2, pose = csPose(CS_K2, u, L.p), rec = CS_R2.findIndex((t) => u >= t && u < t + 0.8), sat = u > 14.2;
+  let g = head(u, '從最左邊坐起，整群往右移一格', '一格一格移過去') + csRoom(0, 1000, 190, CS_SF, 700, true);
+  L.segs.forEach((n, si) => { g += csSpan(L, si, `${n} 個空位`, 1); });
+  const x3 = L.cx(L.starts[1] + 2), wall = ktShow(u, 10.1, 12.6);
+  g += csRow(L, { n: N, ...pose, face: u < 1 ? 'think' : sat ? undefined : 'happy' }, { hot: rec >= 0 ? [rec, rec + 1, rec + 2] : [], hotOp: rec >= 0 ? csPulse(u, CS_R2[rec], 0.8) : 0, ghost: [L.starts[1] + 2, ktShow(u, 14)] });
+  g += txt(L.cx(6.5), 408, '有人坐了', { a: 'middle', s: 30, w: 1, f: CS_RED, o: wall.toFixed(3) }) + txt(ktF(x3 - 6), 470, '沒有椅子', { a: 'middle', s: 26, w: 1, f: CS_RED, o: ktShow(u, 14.4) });
+  g += txt(1034, 240, `第 1 段：${W.free} 個空位`, { s: 30, w: 1, o: ktShow(u, 1.2) });
+  CS_R2.forEach((t, m) => {
+    const sf = 326 + m * 74, op = ktShow(u, t), blink = csPulse(u, 15 + m * 0.25, 0.5);
+    if (op <= 0) return;
+    g += `<g opacity="${op.toFixed(3)}">` + txt(1034, sf - 18, `第 ${m + 1} 種`, { s: 32, w: 1, f: blink ? 'var(--yellow)' : 'var(--chalk)' }) + csRow(csMini(W.free, 1160, sf), { n: N, i: m, d: 0, s: 1, face: 'happy' }, { hot: blink ? [m, m + 1, m + 2] : [], hotOp: blink }) + '</g>';
+  });
+  const B = CS_F2[1], o2 = ktShow(u, 14.4);
+  if (o2 > 0) g += `<g opacity="${o2.toFixed(3)}">` + txt(1034, 602, `第 2 段：${B.free} 個空位`, { s: 30, w: 1 }) + csRow(csMini(B.free, 1160, 690), { n: N, i: 0, d: 0, s: 1 }) + txt(1330, 672, '坐不下，不算', { s: 32, w: 1, f: CS_RED }) + '</g>';
+  return g + txt(1285, 796, `共 ${CS_F2.at(-1).total} 種`, { a: 'middle', s: 68, w: 1, f: 'var(--yellow)', o: ktShow(u, 16.1) });
+}
+
+// ===================== 3 不用數，用算的（F2）=====================
+const CS_T3 = (m) => 5 + 1.45 * m; // 第 m+1 次往右移的開始時間
+const CS_K3 = (() => {
+  const K = [[0.2, CS_A.starts[1], 0, 1], [0.4, CS_A.starts[1], 0.9, 0], [1.4, 0, 0.9, 0], [1.8, 0, 0, 1]];
+  for (let m = 0; m < CS_F2[0].ways - 1; m++) { const t = CS_T3(m); K.push([t, m, 0, 1], [t + 0.25, m, 0.35, 0], [t + 0.8, m + 1, 0.35, 0], [t + 1.1, m + 1, 0, 1]); }
+  return K;
+})();
+function s3(u) {
+  const L = CS_A, W = CS_F2[0], N = CS_P2, moves = W.free - N, lit = {}, seats = Array.from({ length: moves }, (_, i) => N + i);
+  if (u > 2) lit[0] = CS_GRN;
+  for (let m = 0; m < moves; m++) if (u > CS_T3(m) + 1.1) lit[m + 1] = CS_ORG;
+  let g = head(u, '看最左邊的人可以坐幾號', '不用數，用算的') + csRoom(0, 1000, 190, CS_SF, 700, true) + ktRewind(u, 0.3, 1.5, 400);
+  L.segs.forEach((n, si) => { g += csSpan(L, si, `${n} 個空位`, si ? 0.35 : 1); });
+  g += csRow(L, { n: N, ...csPose(CS_K3, u, L.p), face: 'happy' }, { num: Math.max(0.001, ktShow(u, 1.4)), lit, hot: u > 3.4 ? seats : [], hotOp: csPulse(u, 3.4, 1.5) });
+  // 地板上的記號：起點 1 個＋往右移的箭頭
+  const f1 = csPulse(u, 9.4, 1), f2 = csPulse(u, 10.1, 1);
+  g += `<g opacity="${ktShow(u, 2)}"><path d="M${L.cx(0)} 634 h0.1" stroke="${CS_GRN}" stroke-width="${ktF(18 + 10 * f2)}" stroke-linecap="round"/>${txt(L.cx(0) + 10, 690, '起點', { a: 'end', s: 26, w: 1, f: CS_GRN })}</g>`;
+  for (let m = 0; m < moves; m++) {
+    const k = ease(P(u, CS_T3(m) + 0.25, CS_T3(m) + 0.8)), a = L.cx(m) + 14, b = L.cx(m + 1) - 6;
+    if (k > 0) g += `<path d="M${a} 636 Q${(a + b) / 2} 676 ${b} 642" fill="none" stroke="${CS_ORG}" stroke-width="${ktF(5 + 3 * f1)}" stroke-dasharray="${ktF(90 * k)} 200"/>` + (k > 0.95 ? `<path d="M${b + 5} 632 l-5 20 l-14 -13 Z" fill="${CS_ORG}"/>` + txt((a + b) / 2, 690, `移 ${m + 1}`, { a: 'middle', s: 26, w: 1, f: CS_ORG }) : '');
+  }
+  g += txt(1034, 250, '坐下以後，右邊還剩幾張？', { s: 34, w: 1, o: ktShow(u, 2.2) });
+  g += ktEq(1040, 338, [[String(W.free), 2.6], ['−', 3], [String(N), 3], ['=', 3.8], [String(moves), 3.8, CS_ORG]], u, { s: 66, gap: 20 }) + txt(1034, 394, `可以往右移 ${moves} 次`, { s: 32, f: CS_ORG, o: ktShow(u, 4.2) });
+  g += txt(1034, 502, '再加上一開始坐的那 1 種', { s: 34, w: 1, o: ktShow(u, 9.2) });
+  g += ktEq(1040, 590, [[String(moves), 9.4, CS_ORG], ['+', 10.1], [String(W.ways - moves), 10.1, CS_GRN], ['=', 10.9], [String(W.ways), 10.9, 'var(--yellow)']], u, { s: 66, gap: 20 });
+  return g + txt(1034, 690, `有 ${W.ways} 種坐法`, { s: 54, w: 1, f: 'var(--yellow)', o: ktShow(u, 11.5) });
+}
+
+// ===================== 4、5 每一段都做一樣的事、把坐法加起來（F3、F6）=====================
+// 每段的走法：走到這一段 → 坐下 → 一格一格移到底。start(i)＝第 i 段開始的時間，g＝各動作在段內的時間
+function csTour(start, g, first) {
+  const K = [...first];
+  CS_F3.forEach((r, i) => {
+    const t = start(i), a = CS_B.starts[i];
+    K.push([t + g.walk, a, 0.4, 0], [t + g.sit - 0.35, a, 0.4, 0], [t + g.sit, a, 0, 1], [t + g.up - 0.2, a, 0, 1], [t + g.up, a, 0.35, 0]);
+    for (let m = 1; m < r.ways; m++) K.push([t + g.up + g.step * m, a + m, 0.35, 0]);
+    const e = t + g.up + g.step * (r.ways - 1), last = a + r.ways - 1;
+    K.push([e + 0.25, last, 0, 1], [t + g.leave, last, 0, 1], [t + g.leave + 0.25, last, 0.6, 0]);
+  });
+  K.length -= 1; // 最後一段坐著不走
+  return K;
+}
+const csLit3 = (u, start, g) => { const lit = {}; CS_F3.forEach((r, i) => { for (let m = 0; m < r.ways; m++) if (u >= start(i) + (m ? g.up + g.step * m : g.sit)) lit[CS_B.starts[i] + m] = '#f2c14e'; }); return lit; };
+const CS_S4 = (i) => 0.9 + 3.5 * i, CS_G4 = { walk: 0.75, sit: 1.2, up: 1.7, step: 0.25, leave: 3.3 };
+const CS_K4 = csTour(CS_S4, CS_G4, [[0, -2.6, 1, 0]]);
+function s4(u) {
+  const L = CS_B, G = CS_G4, n = CS_F3.length;
+  const i = clamp(Math.floor((u - CS_S4(0)) / (CS_S4(1) - CS_S4(0))), 0, n - 1), v = u - CS_S4(i), r = CS_F3[i], done = u > CS_S4(n - 1) + 3.4;
+  const on = u < CS_S4(0) || done ? -1 : v < 1 ? 0 : v < 1.6 ? 1 : 2;
+  let g = head(u, '換一題：2 個人，三段空位', '每一段都做一樣的事') + csRoom(0, 1000, 190, CS_SF, 700, true);
+  L.segs.forEach((q, si) => { const hot = !done && si === i && v > 0.3; g += csSpan(L, si, `${q} 個空位`, ktShow(u, 0.4), hot ? '#f2c14e' : '#efe9d8'); });
+  g += csRow(L, { n: CS_P3, ...csPose(CS_K4, u, L.p), face: 'happy' }, { num: 1, lit: csLit3(u, CS_S4, G) });
+  CS_F3.forEach((q, si) => { g += txt(ktF(L.mid(si)), 688, `${q.add} 種`, { a: 'middle', s: 38, w: 1, f: 'var(--yellow)', o: ktShow(u, CS_S4(si) + 2.7) }); });
+  const show = u >= CS_S4(0) && !done;
+  g += ktSteps(u, [['① 問：幾個空位？', show && v > 0.6 ? `${r.free} 個` : ''], ['② 看：坐得下嗎？', show && v > 1.2 ? (r.ok ? '坐得下' : '坐不下') : ''], ['③ 坐得下：加上坐法', show && v > 2.7 ? `加 ${r.add} 種` : '']], on, { t0: 0.3 });
+  return g + ktLoopArrow(ease(P(u, 11.5, 12.6)), ktStepsBox(3), `重複 ${n} 次`);
+}
+
+const CS_S5 = (i) => 1.1 + 2.8 * i, CS_G5 = { walk: 0.65, sit: 1.05, up: 1.3, step: 0.2, leave: 2.45 };
+const CS_K5 = csTour(CS_S5, CS_G5, [[0.1, CS_B.starts[2] + CS_F3[2].ways - 1, 0, 1], [0.25, CS_B.starts[2] + CS_F3[2].ways - 1, 0.9, 0], [1, 0, 0.9, 0]]);
+const CS_BX = [60, 284, 508, 772], CS_BW = [210, 210, 250, 210]; // 人數、空位、方法數、段數 的固定位置
+const CS_E5 = { free: [[0, ''], ...CS_F3.map((r, i) => [CS_S5(i) + 0.75, String(r.free)])], sum: [[0, '0'], ...CS_F3.map((r, i) => [CS_S5(i) + 2.25, String(r.total)])] };
+function s5(u) {
+  const L = CS_B;
+  let g = head(u, '用變數記住數字', '把坐法加起來') + csRoom(0, 1000, 190, CS_SF, 700, true) + ktRewind(u, 0.2, 1, 400);
+  L.segs.forEach((q, si) => { const v = u - CS_S5(si); g += csSpan(L, si, `${q} 個空位`, 1, v > 0.3 && v < 2.6 ? '#f2c14e' : '#efe9d8'); });
+  g += csRow(L, { n: CS_P3, ...csPose(CS_K5, u, L.p), face: 'happy' }, { num: 1, lit: csLit3(u, CS_S5, CS_G5) });
+  CS_F3.forEach((r, i) => {
+    const m = L.mid(i);
+    g += ktLink(m, 604, CS_BX[1] + 105, u, CS_S5(i) + 0.75) + ktLink(m, 604, CS_BX[2] + 125, u, CS_S5(i) + 2.25);
+  });
+  g += ktBoard(CS_BX[0], '人數', [[0, String(CS_P3)]], u, { w: CS_BW[0] }) + ktBoard(CS_BX[1], '空位', CS_E5.free, u, { w: CS_BW[1] }) + ktBoard(CS_BX[2], '方法數', CS_E5.sum, u, { w: CS_BW[2] });
+  // 右側：三種變數
+  const row = (y, name, say, t) => txt(1034, y, name, { s: 42, w: 1, f: CS_ORG, o: ktShow(u, t) }) + txt(1184, y, say, { s: 30, f: 'var(--chalk-dim)', o: ktShow(u, t) });
+  const num = (x, y, s, t, live) => txt(x, y, s, { a: 'middle', c: 't-body', s: 58, w: 1, f: live ? CS_ORG : '#a9b3a6', o: ktShow(u, t) });
+  g += row(250, '方法數', '每一段都加上去', 0.6);
+  [{ total: 0 }, ...CS_F3].forEach((r, i) => {
+    const t = i ? CS_S5(i - 1) + 2.25 : 0.8, next = i < CS_F3.length ? CS_S5(i) + 2.25 : 99, x = 1064 + i * 142;
+    g += num(x, 344, r.total, t, u < next);
+    if (i) g += arrow(x - 106, 326, x - 40, 326, '#a9b3a6', ktShow(u, t - 0.3)) + txt(x - 73, 308, `+${r.add}`, { a: 'middle', c: 't-body', s: 28, w: 1, f: CS_ORG, o: ktShow(u, t - 0.3) });
+  });
+  g += row(456, '空位', '每一段都換成新的', 1.4);
+  CS_F3.forEach((r, i) => { const t = CS_S5(i) + 0.75, old = i < CS_F3.length - 1 ? P(u, CS_S5(i + 1) + 0.6, CS_S5(i + 1) + 0.8) : 0, x = 1064 + i * 142; g += num(x, 550, r.free, t, !old) + (old ? `<path d="M${x - 30} 550 l${ktF(60 * old)} ${ktF(-40 * old)}" stroke="${CS_RED}" stroke-width="5" stroke-linecap="round"/>` : ''); });
+  return g + row(656, '人數', '從頭到尾都一樣', 1.6) + num(1064, 750, CS_P3, 1.7, true);
+}
+
+// ===================== 6 積木跟著動（F2、F6）／9 三個空格 =====================
+const csRows = (a, b, c) => [
+  { c: 'event', kind: 'hat', t: [['t', '當'], ['f'], ['t', '被點擊']] },                                   // 0
+  { c: 'sense', t: [['t', '詢問'], ['o', '幾個人'], ['t', '並等待']] },                                    // 1
+  { c: 'data', t: [['t', '變數'], ['d', '人數'], ['t', '設為'], ['s', '詢問的答案']] },                    // 2
+  { c: 'sense', t: [['t', '詢問'], ['o', '幾段空位'], ['t', '並等待']] },                                  // 3
+  { c: 'data', t: [['t', '變數'], ['d', '段數'], ['t', '設為'], ['s', '詢問的答案']] },                    // 4
+  { c: 'data', t: [['t', '變數'], ['d', '方法數'], ['t', '設為'], ['o', '0']] },                           // 5
+  { c: 'ctrl', kind: 'c', t: [['t', '重複'], ['v', '段數'], ['t', '次']] },                                // 6
+  { c: 'sense', ind: 1, t: [['t', '詢問'], ['o', '這段有幾個空位'], ['t', '並等待']] },                    // 7
+  { c: 'data', ind: 1, t: [['t', '變數'], ['d', '空位'], ['t', '設為'], ['s', '詢問的答案']] },            // 8
+  { c: 'ctrl', ind: 1, kind: 'c', t: [['t', '如果'], a, ['t', '那麼']] },                                  // 9
+  { c: 'data', ind: 2, t: [['t', '變數'], ['d', '方法數'], ['t', '改變'], b] },                            // 10
+  { c: 'look', t: [['t', '說出'], c] },                                                                    // 11
+];
+const CS_ROWS6 = csRows(['h', '坐得下嗎？'], ['w', '這一段的坐法'], ['v', '方法數']);
+const CS_TR = ktTrace([
+  [0, 0.35], [1, 0.65, { got: CS_P2 }], [2, 0.45, { set: '人數' }], [3, 0.65, { got: CS_F2.length }], [4, 0.45, { set: '段數' }], [5, 0.45, { set: '方法數0' }],
+  ...CS_F2.flatMap((r, i) => [[6, i ? 0.6 : 0.5, { i }], [7, i ? 1.3 : 0.75, { i, got: r.free }], [8, 0.5, { i, set: '空位' }], [9, i ? 2.1 : 1.5, { i, test: true, ok: r.ok }], ...(r.ok ? [[10, 2.2, { i, set: '方法數' }]] : [])]),
+  [11, 9, { say: true }],
+], 0.5);
+const csE = (test) => ktFind(CS_TR, test);
+const CS_E6 = { // 計分牌翻牌的時間都從軌跡查
+  n: [[0, ''], [csE((e) => e.set === '人數').a + 0.15, String(CS_P2)]],
+  segs: [[0, ''], [csE((e) => e.set === '段數').a + 0.15, String(CS_F2.length)]],
+  free: [[0, ''], ...CS_F2.map((r, i) => [csE((e) => e.set === '空位' && e.i === i).a + 0.15, String(r.free)])],
+  sum: [[0, ''], [csE((e) => e.set === '方法數0').a + 0.15, '0'], ...CS_F2.map((r, i) => [r, csE((e) => e.set === '方法數' && e.i === i)]).filter((q) => q[1]).map(([r, e]) => [e.b - 0.6, String(r.total)])],
+};
+const CS_K6 = (() => {
+  const K = [[0, 0, 1, 0]];
+  CS_F2.forEach((r, i) => {
+    const go = csE((e) => e.row === 6 && e.i === i), ask = csE((e) => e.row === 7 && e.i === i), test = csE((e) => e.test && e.i === i), add = csE((e) => e.set === '方法數' && e.i === i), a = CS_A.starts[i];
+    if (i) K.push([go.a + 0.35, K.at(-1)[1] + 0.2, 1, 0], [ask.b, a, 1, 0]);
+    K.push([test.a, a, 1, 0], [test.a + 0.4, a, 0.35, 0], [test.a + 0.75, a, 0, 1]);
+    if (add) {
+      K.push([add.a, a, 0, 1], [add.a + 0.2, a, 0.35, 0]);
+      for (let m = 1; m < r.ways; m++) K.push([add.a + 0.2 + 0.4 * m, a + m, 0.35, 0]);
+      K.push([add.b - 0.55, a + r.ways - 1, 0, 1], [go.b && add.b, a + r.ways - 1, 0, 1]);
+    }
+  });
+  return K;
+})();
+function s6(u) {
+  const L = CS_A, now = ktAt(CS_TR, u), row = now ? now.row : -1, LY = ktLayout(CS_ROWS6), i = now && now.i !== undefined ? now.i : u > 6 ? CS_F2.length - 1 : -1, add = csE((e) => e.set === '方法數');
+  let g = head(u, '把剛才的動作變成積木', '積木跟著動') + csRoom(0, 1000, 190, CS_SF, 700, true) + ktRewind(u, 0.05, 0.6, 400);
+  const lit = {}, bad = csE((e) => e.test && !e.ok), noSeat = bad ? ktShow(u, bad.a + 0.7) : 0;
+  if (u > csE((e) => e.test).a + 0.75) for (let m = 0; m < CS_F2[0].ways; m++) if (!m || u > add.a + 0.2 + 0.4 * m) lit[m] = '#f2c14e';
+  L.segs.forEach((n, si) => { const hot = now && ((now.row === 3) || ((now.row === 7 || now.row === 8) && now.i === si)); g += csSpan(L, si, `${n} 個空位`, 1, hot ? '#f2c14e' : '#efe9d8'); });
+  g += csRow(L, { n: CS_P2, ...csPose(CS_K6, u, L.p), face: noSeat ? undefined : 'happy' }, { num: 1, lit, ghost: [L.starts[1] + 2, noSeat] });
+  g += txt(ktF(L.cx(L.starts[1] + 2) - 6), 470, '沒有椅子', { a: 'middle', s: 26, w: 1, f: CS_RED, o: noSeat.toFixed(3) });
+  if (now && now.row === 1) g += `<path d="M${L.cx(0) - 34} 668 h${2 * L.p + 68}" stroke="#f2c14e" stroke-width="6" stroke-linecap="round" opacity="${P(u, now.a, now.a + 0.2)}"/>`; // 被問到的人
+  g += ktLink(L.cx(1.5), 640, CS_BX[2] + 125, u, CS_E6.sum.at(-1)[0]);
+  ['人數', '空位', '方法數', '段數'].forEach((name, q) => { g += ktBoard(CS_BX[q], name, [CS_E6.n, CS_E6.free, CS_E6.sum, CS_E6.segs][q], u, { w: CS_BW[q] }); });
+  g += ktBlocks(CS_ROWS6, { active: row, skip: now && now.test && !now.ok && u > now.a + 0.7 ? LY[9].inside : [], op: ktShow(u, 0.05) });
+  if (!now) return g;
+  const b = LY[row], op = P(u, now.a + 0.1, now.a + 0.3), tag = (r, s, c, o) => ktTag(Math.min(LY[r].x + LY[r].w + 14, 1538 - ktTw(s, 26) - 26), LY[r].y, s, c, o);
+  if (i >= 0 && row !== 11) g += tag(6, `第 ${i + 1} 次`, CS_ORG, now.row === 6 ? op : 1);
+  if (now.got !== undefined) g += tag(row, `得到 ${now.got}`, '#8fd3f0', P(u, now.b - 0.5, now.b - 0.3));
+  if (now.test) g += tag(row, now.ok ? '坐得下' : '坐不下', now.ok ? CS_GRN : CS_RED, P(u, now.a + 0.7, now.a + 0.9));
+  if (now.set === '方法數') g += tag(row, `+${CS_F2[now.i].add}`, CS_ORG, P(u, now.b - 0.8, now.b - 0.6));
+  if (now.say) g += ktSay(b.x + b.w + 10, b.y + b.h / 2, String(CS_F2.at(-1).total), P(u, now.a + 0.3, now.a + 0.6));
+  return g;
+}
+
+// ===================== 7 忘了加 1（F4、F8）=====================
+const csSide = (id, l, r, top, bot, inner) => `<clipPath id="${id}"><path d="M${l} ${top} H${r} V${bot} H${l} Z"/></clipPath><g clip-path="url(#${id})">${inner}</g>`; // 半邊畫面，超出的裁掉
+const CS_K7 = [[0.2, -4.6, 1, 0], [2.6, 1, 1, 0], [4.9, 1, 1, 0], [5.4, 1, 0.35, 0], [5.9, 1, 0, 1]];
+function s7(u) {
+  const guess = 1 - ease(P(u, 4, 4.7)), W = CS_F4[0], X = CS_F4X[0], N = CS_P4, sf = 590;
+  let g = head(u, '4 個人，剛好 4 個空位', '忘了加 1');
+  [0, 1].forEach((side) => { // 先疊在中間，4 秒後分到左右兩邊
+    if (side && u < 4) return;
+    const cx = lerp(side ? 1170 : 430, 800, guess), L = csLay([W.free], [1, 0, 1], cx - 324, 108, sf), l = cx - 345, r = cx + 345;
+    g += csSide(`csS7${side}_${Math.round(l)}`, ktF(l), ktF(r), 330, 700, csRoom(l, r, 330, sf, 700, false) + csSpan(L, 0, `${W.free} 個空位`, side ? P(u, 4.4, 4.7) : 1, '#efe9d8', 32) + csRow(L, { n: N, ...csPose(CS_K7, u, L.p), face: u > 2.7 && u < 5 ? 'think' : 'happy' }, { hot: [1, 2, 3, 4], hotOp: csPulse(u, 6, 0.9) }));
+  });
+  g += txt(800, 290, `${N} 個人，${W.free} 個空位，有幾種坐法？`, { a: 'middle', s: 52, w: 1, o: ktShow(u, 0.6, 3.6) }) + ktHint(645, 772, ktShow(u, 1, 3.6));
+  if (u < 4) return g;
+  g += `<g opacity="${ktShow(u, 4.5)}">${ktSplit()}</g>`;
+  // 兩邊算式排在同樣的位置，只差「+ 1」：左邊有，右邊是空格
+  const o = { s: 62, gap: 18 }, eq = (cx, r, plus) => {
+    const A = [[String(r.free), 6.6], ['−', 7], [String(N), 7]], B = [['+', 8], ['1', 8]].map((q) => [...q, CS_GRN]), C = [['=', 9.2], [ktNum(r.ways), 9.2, plus ? CS_GRN : CS_RED], ['種', 9.2]];
+    const wa = ktEqW(A, o), wb = ktEqW(B, o), x = cx - (wa + wb + ktEqW(C, o) + 36) / 2, xb = x + wa + 18, s8 = ktShow(u, 8);
+    return ktEq(x, 296, A, u, o) + (plus ? ktEq(xb, 296, B, u, o) : `<path d="M${ktF(xb - 6)} 244 h${ktF(wb + 12)} v62 h${ktF(-wb - 12)} Z" fill="none" stroke="${CS_RED}" stroke-width="4" stroke-dasharray="10 8" opacity="${s8}"/>`) + ktEq(xb + wb + 18, 296, C, u, o) +
+      txt(ktF(xb + wb / 2), 224, plus ? '有加 1' : '忘了加 1', { a: 'middle', s: 32, w: 1, f: plus ? CS_GRN : CS_RED, o: s8 });
+  };
+  g += eq(430, W, true) + eq(1170, X, false);
+  const ev = (r) => [[0, '0'], [9.8, String(r.total)]];
+  const bop = ktShow(u, 4.8);
+  g += ktBoard(100, '方法數', ev(W), u, { op: bop }) + ktBoard(850, '方法數', ev(X), u, { op: bop });
+  g += txt(384, 764, '一開始坐的', { s: 30, f: CS_GRN, o: ktShow(u, 10.4) }) + txt(384, 806, `就是這 ${W.ways} 種`, { s: 30, f: CS_GRN, o: ktShow(u, 10.4) });
+  g += txt(1134, 764, '明明坐得好好的', { s: 30, f: CS_RED, o: ktShow(u, 10.9) }) + txt(1134, 806, `卻說 ${X.total} 種`, { s: 30, f: CS_RED, o: ktShow(u, 10.9) });
+  return g + tick(700, 772, 34, ktShow(u, 11.4)) + cross(1468, 772, 30, ktShow(u, 11.4));
+}
+
+// ===================== 8 坐不下也去算（F5、F9）=====================
+const CS_S8 = [0.9, 5, 7.9]; // 第一段停久一點，看清楚差在哪裡
+const CS_T8 = (i) => (i ? { sit: 0.9, calc: 1.5, put: 2.2 } : { sit: 1.4, calc: 2.1, put: 3.1 });
+const csLay8 = (x0) => csLay([1, 3, 4], [0, 1, 0], x0, 64, 608);
+const CS_K8 = (() => {
+  const starts = csLay8(0).starts, K = [[0, -5.5, 1, 0]];
+  CS_S8.forEach((t, i) => { const w = CS_T8(i); K.push([t + w.sit - 0.4, starts[i], 1, 0], [t + w.sit, starts[i], 0, 1]); if (i < 2) K.push([CS_S8[i + 1] - 0.1, starts[i], 0, 1], [CS_S8[i + 1] + 0.15, starts[i], 1, 0]); });
+  return K;
+})();
+function s8(u) {
+  const i = CS_S8.findLastIndex((t) => u >= t), v = i < 0 ? 0 : u - CS_S8[i], w = CS_T8(Math.max(i, 0)), N = CS_P5;
+  let g = head(u, `${N} 個人，三段空位都不夠坐`, '坐不下也去算') + ktSplit();
+  const T = [['t', '如果'], ['h', '坐得下嗎？'], ['t', '那麼']], bw = ktRowW(T, 28);
+  g += `<path d="${ktBlockPath(66, 196, bw, 50)}" fill="${KT_COL.ctrl}"/>` + ktToks(66, 196, 50, T, 28) + txt(66 + bw + 20, 232, '先檢查', { s: 30, w: 1, f: CS_GRN });
+  g += `<path d="M836 196 h${ktF(bw)} v50 h${ktF(-bw)} Z" fill="none" stroke="${CS_RED}" stroke-width="3" stroke-dasharray="9 7"/>` + txt(ktF(836 + bw / 2), 232, '少了這塊積木', { a: 'middle', s: 30, w: 1, f: CS_RED }) + txt(836 + bw + 20, 232, '直接算', { s: 30, w: 1, f: CS_RED });
+  [CS_F5, CS_F5X].forEach((R, side) => {
+    const x0 = side ? 836 : 66, L = csLay8(x0), l = x0 - 6, r = l + 706;
+    let inner = csRoom(l, r, 372, L.sf, 704, false);
+    R.forEach((q, si) => { inner += csSpan(L, si, `${q.free} 個`, 1, si === i && v > 0.4 && u < 10.9 ? '#f2c14e' : '#efe9d8', 28); });
+    g += csSide(`csS8${side}`, l, r, 372, 704, inner + csRow(L, { n: N, ...csPose(CS_K8, u, L.p) }, { lone: 1 }));
+    if (i >= 0) {
+      const q = R[i], t = CS_S8[i], end = i < 2 ? CS_S8[i + 1] - 0.1 : undefined, o1 = ktShow(u, t + w.sit, end), o2 = ktShow(u, t + w.calc, end);
+      if (!side) g += txt(x0, 320, `${N} 個人，${q.free} 張椅子`, { s: 34, w: 1, o: o1.toFixed(3) }) + txt(x0 + 340, 320, '坐不下，不算', { s: 36, w: 1, f: CS_GRN, o: o2.toFixed(3) });
+      else g += ktEq(x0, 324, [[String(q.free), t + w.calc - 0.5], ['−', t + w.calc - 0.3], [String(N), t + w.calc - 0.3], ['+', t + w.calc - 0.1], ['1', t + w.calc - 0.1], ['=', t + w.calc + 0.2], [ktNum(q.ways), t + w.calc + 0.2, CS_RED]], u, { s: 48, gap: 14, op: end === undefined ? 1 : 1 - ease(P(u, end, end + 0.35)) }) + txt(x0 + 350, 320, q.ways < 0 ? '也加進去' : '再加 0', { s: 34, w: 1, f: CS_RED, o: ktShow(u, t + w.put - 0.5, end).toFixed(3) });
+      if (side) g += ktLink(L.mid(i), 650, x0 + 140, u, t + w.put);
+    }
+    g += ktBoard(x0, '方法數', [[0, '0'], ...(side ? R.map((q, si) => [CS_S8[si] + CS_T8(si).put, ktNum(q.total)]) : [])], u, { w: 276 });
+  });
+  g += txt(366, 784, '三段都不算', { s: 34, w: 1, f: CS_GRN, o: ktShow(u, 10.8) }) + txt(1132, 764, '坐法不可能', { s: 32, w: 1, f: CS_RED, o: ktShow(u, 11.2) }) + txt(1132, 808, '比 0 還少', { s: 32, w: 1, f: CS_RED, o: ktShow(u, 11.2) });
+  return g + tick(700, 772, 34, ktShow(u, 11.8)) + cross(1468, 772, 30, ktShow(u, 11.8));
+}
+
+// ===================== 9 三個空格（F6、F7）=====================
+const CS_ROWS9 = csRows(['x', '①'], ['b', '②'], ['b', '③']);
+const CS_K9 = [[0, 0.8, 1, 0], [3.4, 0.8, 1, 0], [4.1, 0, 0.35, 0], [4.4, 0, 0, 1], [4.9, 0, 0, 1], [5.1, 0, 0.35, 0], [5.5, 1, 0.35, 0], [5.75, 1, 0, 1]];
+function s9(u) {
+  const L = CS_A, tips = [['①', '什麼時候才坐得下？', 1], ['②', '這一段有幾種坐法？', 3.6], ['③', '最後要說出哪一個數字？', 6.2]], cur = tips.findLastIndex((q) => u >= q[2] && u < 8.6), blink = 0.5 + 0.5 * Math.sin(u * 5);
+  let g = head(u, '換你做：積木還缺三格', '三個空格要填什麼？') + csRoom(0, 1000, 362, CS_SF, 700, false);
+  tips.forEach(([n, s, t], q) => { g += txt(80, 232 + q * 50, `${n} ${s}`, { s: 36, w: q === cur, f: q === cur ? 'var(--yellow)' : 'var(--chalk)', o: ktShow(u, t) }); });
+  L.segs.forEach((n, si) => { g += csSpan(L, si, '？ 個空位', 1); });
+  const pose = csPose(CS_K9, u, L.p);
+  g += csRow(L, { n: CS_P2, ...pose, face: u < 4 ? 'think' : 'happy' });
+  g += txt(L.cx(4.4), 672, '①', { a: 'middle', s: 54, w: 1, f: 'var(--yellow)', o: ktShow(u, 1.2, 3.3) });
+  g += `<g opacity="${ktShow(u, 4.4, 6)}">${txt(L.cx(1), 688, '②', { a: 'middle', s: 54, w: 1, f: 'var(--yellow)' })}${arrow(L.cx(1.6), 668, L.cx(3), 668, '#f2c14e', 1)}</g>`;
+  ['人數', '空位', '方法數', '段數'].forEach((name, q) => { g += ktBoard(CS_BX[q], name, [[0, '？'], [6.4, '？']], u, { w: CS_BW[q], hold: 1.8 }); }); // 四塊一起亮，不指出是哪一塊
+  g += ktBlocks(CS_ROWS9, { flash: (n) => (cur >= 0 && tips[cur][0] === n ? blink : 0), op: ktShow(u, 0.05) });
+  const o = ktShow(u, 8.8);
+  return g + `<g opacity="${o.toFixed(3)}">${box(1004, 700, 536, 130, CS_RED, 1, 'var(--board-deep)')}${txt(1026, 752, '挑戰題', { s: 32, w: 1, f: CS_RED })}${txt(1140, 752, '1 個人，一段 5 個空位，', { s: 32, w: 1 })}${txt(1140, 802, '有幾種坐法？', { s: 32, w: 1 })}</g>`;
+}
+
+const SEGS = [
+  { len: 10, grp: "故事", name: "有幾種坐法？", scene: s1,
+    cap: "<b>3 個朋友</b>想坐在一起，中間不能隔著別人。先猜猜看：有<b>幾種坐法</b>？" },
+  { len: 18, grp: "故事", name: "一格一格移過去", scene: s2,
+    cap: "從最左邊坐起，<b>整群往右移一格</b>，就是另一種坐法。數數看有幾種。" },
+  { len: 14, grp: "找規律", name: "不用數，用算的", scene: s3,
+    cap: "可以往右移幾次？再加上<b>一開始坐的那一種</b>。" },
+  { len: 14, grp: "找規律", name: "每一段都做一樣的事", scene: s4,
+    cap: "換一題：2 個人，三段空位。每一段都做一樣的事，所以用<b>「重複」</b>。" },
+  { len: 12, grp: "找規律", name: "把坐法加起來", scene: s5,
+    cap: "<b>方法數</b>一直加上去，<b>空位</b>每一段都換新，<b>人數</b>從頭到尾都一樣。" },
+  { len: 16, grp: "變積木", name: "積木跟著動", scene: s6,
+    cap: "積木亮到哪裡，左邊就演到哪裡。看清楚：<b>坐不下的時候，跳過了哪一塊</b>？" },
+  { len: 14, grp: "小心陷阱", name: "忘了加 1", scene: s7,
+    cap: "4 個人，剛好 4 個空位。先猜猜看：有<b>幾種坐法</b>？" },
+  { len: 14, grp: "小心陷阱", name: "坐不下也去算", scene: s8,
+    cap: "空位比人少的時候，<b>要先檢查坐不坐得下</b>，才不會算出奇怪的數字。" },
+  { len: 12, grp: "換你做", name: "三個空格", scene: s9,
+    cap: "三個空格要填什麼？到題目網站把積木完成，答案記得用<b>「說出」</b>。" },
+];
+
+// ===================== 工具（通常不用改）=====================
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const P = (u, a, b) => clamp((u - a) / (b - a), 0, 1);           // u 在 [a,b] 的進度 0–1
+const ease = (x) => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const lerp = (a, b, k) => a + (b - a) * k;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); } // 固定種子亂數
+function txt(x, y, s, o = {}) {
+  const a = o.a || 'start', size = o.s || 32, fill = o.f || 'var(--chalk)', op = o.o ?? 1, w = o.w ? 700 : 400, cls = o.c || 't-chalk';
+  return `<text x="${x}" y="${y}" class="${cls}" font-size="${size}" font-weight="${w}" text-anchor="${a}" fill="${fill}" opacity="${op}">${esc(s)}</text>`;
+}
+function box(x, y, w, h, stroke = 'var(--chalk)', op = 1, fill = 'none') {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="${fill}" stroke="${stroke}" stroke-width="3" opacity="${op}"/>`;
+}
+function head(u, kicker, title) {
+  const o = ease(P(u, 0, 0.8));
+  return txt(80, 90, kicker, { c: 't-body', s: 24, f: 'var(--chalk-dim)', o }) + txt(80, 150, title, { s: 50, w: 1, o });
+}
+
+let acc = 0; SEGS.forEach((s) => { s.a = acc; acc += s.len; s.b = acc; });
+window.DURATION = acc;
+window.SEGS = SEGS.map(({ len, grp, name, cap, a, b }) => ({ len, grp, name, cap, a, b }));
+const stage = document.getElementById('stage'), capEl = document.getElementById('caption');
+const segIndex = (t) => { for (let i = 0; i < SEGS.length; i++) if (t < SEGS[i].b) return i; return SEGS.length - 1; };
+window.seek = async function (t) {
+  t = clamp(Number(t) || 0, 0, window.DURATION);
+  const i = segIndex(t), s = SEGS[i];
+  const u = t - s.a;
+  // 段落切換時淡入淡出（只由 t 決定）
+  const fade = Math.min(P(u, 0, 0.35), i === SEGS.length - 1 ? 1 : 1 - P(u, s.len - 0.35, s.len));
+  stage.innerHTML = `<g opacity="${fade.toFixed(3)}">${s.scene(u)}</g>` +
+    txt(1520, 870, `${i + 1} / ${SEGS.length}・${s.grp}・${s.name}`, { a: 'end', c: 't-body', s: 18, f: 'var(--chalk-dim)' });
+  capEl.innerHTML = s.cap; // 字幕只來自本檔 SEGS（作者撰寫、只含 <b>）
+  return true;
+};
+window.ready = Promise.all([document.fonts ? document.fonts.ready.catch(() => null) : null]);
+
+// ===================== 播放器外殼（只呼叫 seek）=====================
+document.title = META.title;
+document.getElementById('title').textContent = META.title;
+document.getElementById('subtitle').textContent = META.subtitle;
+document.getElementById('note').textContent = META.note;
+stage.setAttribute('aria-label', META.ariaLabel);
+const works = document.getElementById('works');
+if (!META.works.length) document.querySelector('.works').hidden = true;
+for (const [label, desc, href] of META.works) {
+  const li = document.createElement('li'), a = document.createElement('a'), sp = document.createElement('span');
+  a.href = href; a.textContent = label; a.target = '_blank'; a.rel = 'noopener'; sp.textContent = desc;
+  li.append(a, sp); works.append(li);
+}
+const playBtn = document.getElementById('play'), scrub = document.getElementById('scrub'), timeEl = document.getElementById('time');
+scrub.max = window.DURATION;
+// 分段刻度：每段分界一條細線（段落起點／總長）；刻度只畫在 #seekMarks，不影響 range 本身
+const playerMarks = document.getElementById('seekMarks');
+SEGS.forEach((s, i) => { if (i > 0) { const d = document.createElement('i'); d.style.left = (s.a / window.DURATION * 100) + '%'; playerMarks.append(d); } });
+// 進度條列收合：預設收起；只有獨立播放（非 embed）才讀寫 localStorage 的 UI 狀態，embed 一律不碰；不可用時只留在記憶體
+const playerEmbed = document.documentElement.classList.contains('embed');
+const playerUiGet = (k) => { if (playerEmbed) return false; try { return localStorage.getItem(k) === '1'; } catch { return false; } };
+const playerUiSet = (k, v) => { if (playerEmbed) return; try { localStorage.setItem(k, v ? '1' : '0'); } catch { /* 不可用時只留在記憶體 */ } };
+let playerSeekOpen = playerUiGet('anim.ui.seek');
+const playerToggle = document.getElementById('toggleSeek'), playerSeekRow = document.getElementById('seekrow');
+function playerApplyUi() {
+  playerSeekRow.hidden = !playerSeekOpen;
+  playerToggle.setAttribute('aria-expanded', String(playerSeekOpen));
+  playerToggle.textContent = playerSeekOpen ? '進度條 ▾' : '進度條 ▸';
+}
+playerToggle.onclick = () => { playerSeekOpen = !playerSeekOpen; playerUiSet('anim.ui.seek', playerSeekOpen); playerApplyUi(); };
+playerApplyUi();
+// ===== 標註工具（手寫筆跡＋文字；以段落為單位、只存在記憶體、不送網路）=====
+// 與研習平台頁同一套操作：畫筆、文字、5 色色票、收回上一筆、清除本段標註；「標註工具 ▸／▾」可收合（預設收起，鍵 anim.ui.ink）。
+// ?embed=1 完全不啟用（研習平台自己有標註）。座標一律存 0–1 的相對位置，舞台縮放或長寬比改變時筆跡仍落在同一處。
+(() => {
+  if (document.documentElement.classList.contains('embed')) return;
+  const stageEl = document.getElementById('stage') || document.getElementById('c');
+  const ctl = document.querySelector('.controls') || document.getElementById('bar');
+  if (!stageEl || !ctl || typeof window.seek !== 'function') return;
+  const COLORS = ['#efe9d8', '#f2c14e', '#e8875b', '#7fb6d9', '#8fd18a'];
+  const ends = typeof SEGS !== 'undefined' ? SEGS.map((s) => s.b) : TIMING.map((s) => s.end);
+  const segOf = (t) => { for (let i = 0; i < ends.length; i++) if (t < ends[i]) return i; return ends.length - 1; };
+  const uiGet = () => { try { return localStorage.getItem('anim.ui.ink') === '1'; } catch { return false; } };
+  const uiSet = (v) => { try { localStorage.setItem('anim.ui.ink', v ? '1' : '0'); } catch { /* 不可用時只留在記憶體 */ } };
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const store = new Map(); // 段落索引 → [{k:'s',color,pts} | {k:'l',x,y,text,color}]（依畫下順序）
+  const items = (i) => { let a = store.get(i); if (!a) store.set(i, (a = [])); return a; };
+  let seg = 0, tool = null, penColor = COLORS[1], drawing = null, labelAt = null, open = uiGet();
+
+  // 標註層：有 .board 就掛在木框內（與 SVG 同尺寸）；沒有（如純 canvas 舞台）就掛在舞台父層並追蹤舞台矩形
+  const board = stageEl.closest('.board'), host = board || stageEl.parentElement;
+  if (!board) host.style.position = 'relative';
+  const layer = mk('div', 'annoLayer'), cv = mk('canvas'), labels = mk('div', 'annoLabels'), inp = mk('input', 'annoInput');
+  cv.setAttribute('aria-label', '標註區');
+  inp.type = 'text'; inp.maxLength = 60; inp.hidden = true; inp.placeholder = '輸入文字，按 Enter 放上；Esc 取消'; inp.setAttribute('aria-label', '文字標註');
+  layer.append(cv, labels, inp); host.append(layer);
+  const ctx = cv.getContext('2d');
+
+  // 工具列（控制列第三列）與切換鈕
+  const toggle = mk('button', '', '標註工具 ▸'), row = mk('div', 'annoRow');
+  toggle.id = 'toggleInk'; toggle.type = 'button'; toggle.setAttribute('aria-controls', 'annoTools'); toggle.setAttribute('aria-expanded', 'false');
+  row.id = 'annoTools'; row.hidden = true;
+  const penBtn = mk('button', '', '畫筆'), textBtn = mk('button', '', '文字'), sw = mk('span', 'annoSwatches'), undoBtn = mk('button', '', '收回上一筆'), clearBtn = mk('button', '', '清除本段標註');
+  for (const b of [penBtn, textBtn, undoBtn, clearBtn]) b.type = 'button';
+  penBtn.setAttribute('aria-pressed', 'false'); textBtn.setAttribute('aria-pressed', 'false');
+  const swBtns = COLORS.map((c, i) => {
+    const b = mk('button', 'annoSwatch'); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', `顏色 ${i + 1}`); b.setAttribute('aria-pressed', c === penColor ? 'true' : 'false');
+    b.onclick = () => { penColor = c; swBtns.forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false')); if (labelAt) { inp.style.color = c; inp.focus(); } else if (!tool) setTool('pen'); };
+    sw.append(b); return b;
+  });
+  row.append(penBtn, textBtn, sw, undoBtn, clearBtn);
+  const seekToggle = document.getElementById('toggleSeek');
+  if (seekToggle && seekToggle.parentNode === ctl) seekToggle.after(toggle); else ctl.append(toggle);
+  ctl.append(row);
+
+  function fit() {
+    if (!board) { layer.style.inset = 'auto'; Object.assign(layer.style, { left: stageEl.offsetLeft + 'px', top: stageEl.offsetTop + 'px', width: stageEl.offsetWidth + 'px', height: stageEl.offsetHeight + 'px' }); }
+    const w = layer.clientWidth, h = layer.clientHeight, d = window.devicePixelRatio || 1;
+    layer.style.setProperty('--u', (w / 1600) + 'px');
+    cv.width = Math.max(1, Math.round(w * d)); cv.height = Math.max(1, Math.round(h * d));
+    redraw();
+  }
+  function strokePath(s) {
+    const p = s.pts, W = cv.width, H = cv.height, d = W / (layer.clientWidth || W);
+    if (p.length < 4) return;
+    ctx.strokeStyle = s.color; ctx.lineWidth = Math.max(2 * d, 5 * W / 1600); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(p[0] * W, p[1] * H);
+    for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i] * W, p[i + 1] * H);
+    ctx.stroke();
+  }
+  function redraw() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    for (const it of items(seg)) if (it.k === 's') strokePath(it);
+    if (drawing && drawing.seg === seg) strokePath(drawing);
+  }
+  function renderLabels() {
+    labels.replaceChildren(...items(seg).filter((i) => i.k === 'l').map((l) => {
+      const d = mk('div', 'annoLabel', l.text);
+      d.style.left = (l.x * 100) + '%'; d.style.top = (l.y * 100) + '%'; d.style.color = l.color; d.style.borderColor = l.color;
+      return d;
+    }));
+  }
+  function setTool(t) {
+    tool = t;
+    penBtn.setAttribute('aria-pressed', t === 'pen' ? 'true' : 'false');
+    textBtn.setAttribute('aria-pressed', t === 'text' ? 'true' : 'false');
+    cv.classList.toggle('on', !!t); cv.classList.toggle('text-mode', t === 'text');
+    if (t !== 'text') closeInput();
+  }
+  function openInput(x, y) {
+    labelAt = { x, y, seg };
+    inp.value = ''; inp.style.left = (Math.min(x, 0.62) * 100) + '%'; inp.style.top = (Math.max(0.05, Math.min(y, 0.95)) * 100) + '%'; inp.style.color = penColor;
+    inp.hidden = false; requestAnimationFrame(() => inp.focus());
+  }
+  function closeInput() { inp.hidden = true; labelAt = null; }
+  function norm(e) {
+    const r = cv.getBoundingClientRect();
+    return [Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 10000) / 10000, Math.round(Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 10000) / 10000];
+  }
+  function endStroke() {
+    if (!drawing) return;
+    const s = drawing; drawing = null;
+    if (s.pts.length === 2) s.pts.push(s.pts[0] + 1 / 1600, s.pts[1] + 1 / 900); // 點一下也留下一個點
+    items(s.seg).push(s);
+    if (s.seg === seg) redraw();
+  }
+  cv.addEventListener('pointerdown', (e) => {
+    if (!tool) return;
+    e.preventDefault();
+    const [x, y] = norm(e);
+    if (tool === 'text') { openInput(x, y); return; }
+    cv.setPointerCapture(e.pointerId);
+    drawing = { k: 's', seg, color: penColor, pts: [x, y] };
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    const [x, y] = norm(e), p = drawing.pts, r = cv.getBoundingClientRect();
+    if (Math.hypot((x - p[p.length - 2]) * r.width, (y - p[p.length - 1]) * r.height) < 3 || p.length >= 800) return;
+    p.push(x, y); redraw();
+  });
+  cv.addEventListener('pointerup', endStroke);
+  cv.addEventListener('pointercancel', endStroke);
+  cv.addEventListener('click', (e) => e.stopPropagation()); // 全螢幕「點畫面播放／暫停」不被標註動作觸發
+  // 文字輸入：所有按鍵都不往上送，空白鍵、方向鍵、F 不會觸發播放器快捷鍵
+  inp.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      const text = inp.value.trim();
+      if (text && labelAt) { items(labelAt.seg).push({ k: 'l', x: labelAt.x, y: labelAt.y, text, color: penColor }); if (labelAt.seg === seg) renderLabels(); }
+      closeInput();
+    } else if (e.key === 'Escape') closeInput();
+  });
+  inp.addEventListener('keyup', (e) => e.stopPropagation());
+  inp.addEventListener('blur', (e) => { if (e.relatedTarget && row.contains(e.relatedTarget)) return; closeInput(); }); // 點色票／按鈕時保留輸入，點別處就取消
+  penBtn.onclick = () => setTool(tool === 'pen' ? null : 'pen');
+  textBtn.onclick = () => setTool(tool === 'text' ? null : 'text');
+  undoBtn.onclick = () => { if (items(seg).pop()) { redraw(); renderLabels(); } };
+  clearBtn.onclick = () => { if (items(seg).length && confirm('清除本段所有筆跡與文字標註？')) { items(seg).length = 0; redraw(); renderLabels(); } };
+  function applyUi() {
+    row.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? '標註工具 ▾' : '標註工具 ▸';
+    if (!open) setTool(null);
+  }
+  toggle.onclick = () => { open = !open; uiSet(open); applyUi(); };
+  // 全螢幕下不放工具列；進入全螢幕時關閉畫筆，筆跡仍顯示（標註層在全螢幕元素內）
+  document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) setTool(null); });
+  // 換段時顯示該段的標註：包住 seek，不改變 seek 的畫面與回傳值
+  const baseSeek = window.seek;
+  window.seek = async function (t) {
+    const r = await baseSeek.call(this, t);
+    const i = segOf(Number(t) || 0);
+    if (i !== seg) { seg = i; closeInput(); redraw(); renderLabels(); }
+    return r;
+  };
+  new ResizeObserver(fit).observe(board || stageEl);
+  applyUi(); fit();
+})();
+let cur = 0, playing = false, last = 0;
+const chap = document.getElementById('chapters');
+const btns = SEGS.map((s, i) => {
+  const li = document.createElement('li'), b = document.createElement('button');
+  b.type = 'button'; b.textContent = `${i + 1}・${s.name}`; b.onclick = () => { playerPause(); playerShow(s.a); };
+  li.append(b); chap.append(li); return b;
+});
+function playerShow(t) {
+  cur = clamp(t, 0, window.DURATION); scrub.value = cur;
+  timeEl.textContent = `${cur.toFixed(1)} / ${window.DURATION.toFixed(1)}`;
+  window.seek(cur);
+  const i = segIndex(cur); btns.forEach((b, j) => b.setAttribute('aria-current', j === i ? 'true' : 'false'));
+}
+function playerTick(now) { if (!playing) return; cur += (now - last) / 1000; last = now; if (cur >= window.DURATION) { cur = window.DURATION; playerPause(); } playerShow(cur); if (playing) requestAnimationFrame(playerTick); }
+function playerPlay() { if (cur >= window.DURATION - 0.05) cur = 0; playing = true; playBtn.textContent = '暫停'; last = performance.now(); requestAnimationFrame(playerTick); }
+function playerPause() { playing = false; playBtn.textContent = '播放'; }
+playBtn.onclick = () => (playing ? playerPause() : playerPlay());
+scrub.oninput = () => { playerPause(); playerShow(Number(scrub.value)); };
+document.getElementById('prev').onclick = () => { playerPause(); playerShow(SEGS[segIndex(cur - 0.6)].a); };
+document.getElementById('next').onclick = () => { playerPause(); const i = segIndex(cur) + 1; playerShow(i < SEGS.length ? SEGS[i].a : window.DURATION); };
+document.getElementById('fs').onclick = () => { const th = document.getElementById('theater'); document.fullscreenElement ? document.exitFullscreen() : th.requestFullscreen?.(); };
+addEventListener('keydown', (e) => {
+  if (document.documentElement.classList.contains('embed')) return;
+  if (e.target.closest('input,button')) return;
+  if (e.key === ' ') { e.preventDefault(); playing ? playerPause() : playerPlay(); }
+  else if (e.key === 'ArrowRight') document.getElementById('next').click();
+  else if (e.key === 'ArrowLeft') document.getElementById('prev').click();
+  else if (e.key === 'f' || e.key === 'F') document.getElementById('fs').click();
+});
+window.ready.then(() => playerShow(cur));
+// 研習平台嵌入契約（postMessage 握手，鍵名 ptt 為相容用）：被嵌入時才啟用
+addEventListener('message', (e) => {
+  if (e.source !== window.parent || window.parent === window) return;
+  const m = e.data;
+  if (!m || m.ptt !== 1 || m.type !== 'seek' || typeof m.t !== 'number' || !Number.isFinite(m.t)) return;
+  window.seek(m.t);
+});
+if (window.parent !== window) window.ready.then(() => parent.postMessage({ ptt: 1, type: 'ready', duration: window.DURATION }, '*'));
+</script>
+<!-- 字型預載 開始 -->
+<script>if(document.fonts)for(const w of [700,400])for(const f of ['LXGW WenKai TC','Noto Sans TC'])document.fonts.load(w+' 40px "'+f+'"',"0123456789−①②③▸▾、。「」・一三上下不並中也了事二亮人什以任伸但位住佔作你來個候做停像元先入內全兩公共具再出分切列別到制則前剛剩加動區卻去友取另只可台右吃合同名向哪問啟單嗎器回固圓在坐場塊填外夠大太奇套好如始子字存學它完定容寫寬寸對小少就尺尾層屬嵌工左已常幕平幾度座延建張影往待律後得從心忘性怪想憶應成或截戰所手才扣找把拇持指按挑捲掉排掛接控換播擊攔收改放故教整數文新方明是時景暫最會有朋木本板果架查格框案條椅楚標樣檢次段每比決沒沿法消清減演為版猜獨用由界留畫當疊白的盤目直看短研移種積空窗立站章第筆等答算節粗級素細給維網線縮缺置群習能自至與舞色若落著蓋處號螢行被裡複要規視計討記設註詢該說請論讀變走起超跟跡跳身軌軸輸轉透這通進過道還邊那部都重鍵開間閱阱院除陷隔電面頁預頭題顏類餘骨體高麼黃黑點（）＋，／：；＝？｜").catch(()=>null)</script>
+<!-- 字型預載 結束 -->
+</html>
